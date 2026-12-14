@@ -1,3 +1,4 @@
+import {titleKey} from './accounts.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {createHash,randomBytes} from 'node:crypto'
 export const token=()=>randomBytes(32).toString('hex')
@@ -30,6 +31,7 @@ export function database(path){
  CREATE TABLE IF NOT EXISTS games(id INTEGER PRIMARY KEY,title TEXT,shop TEXT,url TEXT,image TEXT,deadline INTEGER,worth REAL,active INTEGER);
  CREATE TABLE IF NOT EXISTS marks(email TEXT REFERENCES members ON DELETE CASCADE,id INTEGER REFERENCES games,state TEXT,changed INTEGER,PRIMARY KEY(email,id));
  CREATE TABLE IF NOT EXISTS alerts(email TEXT REFERENCES members ON DELETE CASCADE,id INTEGER REFERENCES games,kind TEXT,PRIMARY KEY(email,id,kind));
+ CREATE TABLE IF NOT EXISTS imports(email TEXT REFERENCES members ON DELETE CASCADE,shop TEXT,titles TEXT,updated INTEGER,PRIMARY KEY(email,shop));
  CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY,v INTEGER);
  `)
  // Migrations are additive and safe to repeat after an interrupted deployment.
@@ -51,11 +53,12 @@ export function database(path){
    }catch(e){db.exec('ROLLBACK');throw e}
  }
  function list(email){
+ const owned=new Map(all('SELECT shop,titles FROM imports WHERE email=?',email).map(row=>[row.shop,new Set(JSON.parse(row.titles).map(titleKey))]))
  const allowed=enabled(), seen=new Set()
  return all(`SELECT g.*,coalesce(m.state,'pending') state,m.changed FROM games g LEFT JOIN marks m ON m.id=g.id AND m.email=?
  WHERE (g.active=1 AND (deadline IS NULL OR deadline>?)) OR m.state='claimed'
  ORDER BY CASE m.state WHEN 'claimed' THEN 0 WHEN 'ignored' THEN 1 ELSE 2 END, deadline IS NULL,deadline,id DESC`,email,Date.now()).filter(g=>{
-   if(g.state!=='claimed'&&!allowed.includes(g.shop))return false
+   if(g.state!=='claimed'&&(!allowed.includes(g.shop)||owned.get(g.shop)?.has(titleKey(g.title))))return false
    const key=JSON.stringify([g.shop,g.kind,g.title.toLowerCase().replace(/\s+/g,' ')])
    if(seen.has(key))return false
    seen.add(key)

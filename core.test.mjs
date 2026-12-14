@@ -73,3 +73,63 @@ test('HEAD unavailable keeps the aggregator link and caches a negative result',a
  await resolveLinks([{...game}],()=>g,async()=>{calls++})
  assert.equal(calls,0)
 })
+
+import {accounts} from './accounts.mjs'
+import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
+function fixture(){
+ const db=database(':memory:')
+ for(const email of ['one','two']){
+  db.run('INSERT INTO members(email) VALUES(?)',email)
+  db.run('INSERT INTO sessions VALUES(?,?,?)',email,email,Date.now()+600000)
+ }
+ return db
+}
+test('import lists are private and independent of existing claims',()=>{
+ const db=fixture(),p=accounts(db,'https://test.example',{})
+ db.sync([{...game,platforms:'GOG'},{...game,id:8,platforms:'Epic Games Store'}])
+ assert.equal(p.start('one'),undefined)
+ assert.equal(p.save('one','GOG',['Example™',' EXAMPLE ']),true)
+ assert.equal(p.info('one').libraries[1].titles.length,1)
+ assert.equal(p.info('two').libraries[1].titles.length,0)
+ assert.deepEqual(db.list('one').map(g=>g.id),[8])
+ assert.equal(db.list('two').length,2)
+ assert.equal(p.save('one','Steam',['Example']),false)
+ assert.equal(p.save('one','GOG',['https://example.org']),false)
+ db.mark('one',5,'claimed')
+ assert.equal(db.list('one').length,2)
+ db.run("DELETE FROM members WHERE email='one'")
+ assert.equal(db.one('SELECT * FROM imports'),undefined)
+})
+test('Epic state is one-use, session-bound and stores no OAuth token',async()=>{
+ const db=fixture(),env={EPIC_CLIENT_ID:'test',EPIC_CLIENT_SECRET:'test',EPIC_DEPLOYMENT_ID:'test'}
+ let requests=0
+ const p=accounts(db,'https://test.example',env,async(url,opts)=>{
+  requests++
+  assert.equal(opts.body.get('redirect_uri'),'https://test.example/auth/epic/callback')
+  assert.equal(opts.body.get('grant_type'),'authorization_code')
+  return Response.json({account_id:'a'.repeat(32),access_token:'neverpersist'})
+ })
+ const params=new URL(p.start('one')).searchParams
+ params.set('code','sample')
+ assert.equal(await p.complete('two','two',params),false)
+ assert.equal(await p.complete('one','one',params),true)
+ assert.equal(await p.complete('one','one',params),false)
+ assert.equal(requests,1)
+ assert.ok(p.info('one').linked)
+ assert.equal(p.info('two').linked,null)
+ assert.equal(JSON.stringify(db.all('SELECT * FROM epic_profile')).includes('neverpersist'),false)
+ p.disconnect('one')
+ assert.equal(p.info('one').linked,null)
+ const expired=new URL(p.start('one')).searchParams
+ expired.set('code','test')
+ db.run("UPDATE epic_flow SET expires=0")
+ assert.equal(await p.complete('one','one',expired),false)
+})
+test('browser import accepts lines and JSON lists but rejects unexpected account documents',()=>{
+ const read=runInNewContext(readFileSync('library.js','utf8')+'\nreadTitles',{document:{addEventListener(){}},window:{addEventListener(){}}})
+ for(const input of ['One\r\nTwo','{"products":[{"title":"One"},{"name":"Two"}]}','["One","Two"]']){
+  assert.deepEqual([...read(input)],['One','Two'])
+ }
+ assert.throws(()=>read('{"account":"wrong document"}'))
+})

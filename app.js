@@ -16,6 +16,12 @@ async function load(){
   return
  }
  data=await r.json()
+ const epic=new URLSearchParams(location.search).get('epic')
+ if(epic){
+   tab='Integrações'
+   history.replaceState(null,'','/')
+   alert(epic==='linked'?'Perfil Epic vinculado.':'Vínculo não concluído. Confira o cliente Epic, a conta e a autorização.')
+ }
  render()
 }
 function render(){
@@ -28,8 +34,8 @@ function render(){
   return
  }
  if(tab==='Integrações'){
-  main.innerHTML=`<h1>Integrações</h1><section><h2>Fontes de ofertas</h2>
-  <p>As lojas são monitoradas pela GamerPower. Nenhuma conta de jogo está vinculada.</p>
+  main.innerHTML=`<h1>Integrações</h1>${integrations()}<section><h2>Fontes de ofertas</h2>
+  <p>As lojas são monitoradas pela GamerPower. O resgate é confirmado por você na loja.</p>
   ${stores.map(shop=>`<div class="row">${shop}<b>${data.enabled.includes(shop)?'Monitorada':'Pausada'}</b></div>`).join('')}
   <h2>Alertas pelo Telegram</h2>
   <p>${connected?'Conectado':bot?'Abra o bot e toque em Iniciar. O link vale por 5 minutos.':'O administrador ainda precisa configurar o bot.'}</p>
@@ -41,7 +47,7 @@ function render(){
  if(tab==='Admin'){
   const m=data.metrics
   const when=t=>t?date(t):'Sem registro'
-  main.innerHTML=`<small>LOOTRADAR / V0.2</small><h1>Administração<em>.</em></h1>
+  main.innerHTML=`<small>LOOTRADAR / V0.3</small><h1>Administração<em>.</em></h1>
   <div class="stats"><div>Última sincronização<strong>${when(last)}</strong></div><div>Memória do processo<strong>${m.memory} MiB</strong></div><div>CPU · 1 núcleo / 5 s<strong>${m.cpu}%</strong></div><div>Contas e convites<strong>${members.length} / 25</strong></div></div>
   <section><h2>${paused?'Radar pausado':m.busy?'Sincronização em curso':m.failure>last?'Falha na última consulta':'Monitoramento ativo'}</h2>
   <p>Última tentativa · ${when(m.attempt)} &nbsp; / &nbsp; Vencidas no lote · ${m.expired}</p>
@@ -90,7 +96,7 @@ function cards(){
  <div class="body"><div class="tags"><b>${esc(g.kind)}</b>${!lib&&g.deadline?`<time data-end="${g.deadline}"></time>`:''}</div>
  <h2>${esc(g.title)}</h2><p>${lib?'Registrado em '+date(g.changed):g.deadline?'Até '+date(g.deadline)+' (estimativa)':'Prazo não informado'}</p>
  <div class="price">${g.worth>0?`<s>US$ ${g.worth.toFixed(2)}</s>`:''} ${lib?'Salvo':g.kind==='Acesso temporário'?'Teste grátis':'Grátis'}</div>
- <div class="actions">${lib||ignored?btn('Desfazer','pending:'+g.id):`<a class="primary" target="_blank" rel="noopener noreferrer" href="${esc(g.url)}">${g.direct?'Abrir loja':'Ver oferta'} ↗</a> ${extra(g)?'':btn('Já resgatei','claimed:'+g.id)} ${btn('Ignorar','ignoredGame:'+g.id)}`}</div></div></article>`).join('')||'<p>Nenhum jogo por aqui com esses filtros.</p>'
+ <div class="actions">${lib||ignored?btn('Desfazer','pending:'+g.id):`<a class="primary" data-offer="${g.id}" target="_blank" rel="noopener noreferrer" href="${esc(g.url)}">${g.direct?'Abrir loja':'Ver oferta'} ↗</a> ${extra(g)?'':btn('Já resgatei','claimed:'+g.id)} ${btn('Ignorar','ignoredGame:'+g.id)}`}</div></div></article>`).join('')||'<p>Nenhum jogo por aqui com esses filtros.</p>'
  tick()
 }
 async function post(path,body={}){
@@ -98,7 +104,7 @@ async function post(path,body={}){
  const r=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
  if(r.status===409&&path==='refresh')return alert('Aguarde um minuto entre consultas e confira se o radar está ativo.')
  if(!r.ok)throw Error()
- if(path==='link'){location.href=(await r.json()).url;return}
+ if(path==='epic/start'||path==='link'){location.href=(await r.json()).url;return}
  if(path==='shops')alert('Preferências salvas.')
  await load()
  }catch{alert('Ação não concluída. Confira os dados e recarregue o painel.')}
@@ -109,6 +115,7 @@ document.onclick=e=>{
  if(!a)return
  const [op,...parts]=a.split(':'),arg=parts.join(':')
  if(op==='tab'){tab=arg;kind=arg==='Biblioteca'?'Todos os tipos':'Ofertas';ignored=false;search='';filter='Todas';return load()}
+ if(op==='import'||op==='clear')return manageList(op,Number(arg))
  if(op==='ignored'){ignored=!ignored;return cards()}
  if(op==='shops')return post(op,{shops:[...main.querySelectorAll(':checked')].map(x=>x.value)})
  if(op==='platform')return confirm('Alterar o monitoramento de '+arg+' para todos os usuários?')&&post('platform',{shop:arg})

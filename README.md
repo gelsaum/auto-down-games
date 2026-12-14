@@ -2,7 +2,24 @@
 
 Radar privado de jogos grátis para até 25 contas, incluindo o administrador. O servidor consulta [GamerPower](https://www.gamerpower.com/api-read) a cada 30 minutos para todo o grupo. Steam, Epic Games Store, GOG e itch.io são filtradas pelo campo de plataforma. O PC pode ficar desligado.
 
-**O resgate é assistido.** Abra a oferta, confira a região, a duração da licença e o preço zero na loja. Depois de concluir, toque em **Já resgatei**. A biblioteca representa suas confirmações. O sistema não acessa contas das lojas, não compra nem baixa jogos. Os preços são referências em USD, sem verificação regional. As datas sem fuso são interpretadas como UTC e podem divergir da loja. Promoções temporárias e chaves esgotadas podem passar pelo filtro.
+**O resgate é assistido.** Abra a oferta, confira a região, a duração da licença e o preço zero na loja. Depois de concluir, toque em **Já resgatei**. A biblioteca representa suas confirmações. O sistema não compra nem baixa jogos. Os preços são referências em USD, sem verificação regional. As datas sem fuso são interpretadas como UTC e podem divergir da loja. Promoções temporárias e chaves esgotadas podem passar pelo filtro.
+
+## v0.3 · Integrações e listas pessoais
+
+Faça um backup do volume antes de atualizar. Mantenha o serviço, o volume e as variáveis existentes. O redeploy cria tabelas novas sem alterar os registros da v0.2. Nenhuma credencial nova é obrigatória.
+
+Em **Integrações → Jogos que já tenho**, escolha a loja e cole um título por linha, ou abra um TXT ou JSON da sua biblioteca. O navegador lê o arquivo localmente. Confira os títulos antes de salvar. Use um arquivo separado para cada loja. Exemplos de JSON aceitos são `["Jogo A","Jogo B"]` e `{"products":[{"title":"Jogo A"}]}`. Não forneça arquivos de sessão, credenciais ou dados de conta. O limite é de 5 MB por arquivo, 5.000 títulos por lista, 240 caracteres por título e 600.000 caracteres por requisição.
+
+A nova lista substitui a anterior. Os títulos são armazenados no SQLite da VPS e vinculados ao usuário. O radar e o bot ocultam correspondências na mesma loja, ignorando diferenças de caixa, espaços e símbolos de marca. Edições com nomes diferentes podem continuar visíveis. Remover a lista restaura a visibilidade das ofertas que ainda estiverem ativas, sujeita ao histórico de avisos. A importação não soma economia nem altera resgates. Ao voltar da loja para a aba Radar, confirme se concluiu o resgate. O sistema depende da sua resposta.
+
+### Perfil Epic opcional
+
+1. No [portal da Epic](https://dev.epicgames.com/portal/), configure um produto, um aplicativo Epic Account Services com permissão de perfil básico e um cliente OAuth para servidor associado ao aplicativo. Confira as exigências de acesso para convidados externos antes de distribuir ao grupo.
+2. Cadastre o redirecionamento HTTPS exato `BASE_URL/auth/epic/callback`, por exemplo `https://lootradar.codeart.com.py/auth/epic/callback`. O callback do Google permanece separado.
+3. No Coolify, configure em runtime `EPIC_CLIENT_ID`, `EPIC_CLIENT_SECRET` e `EPIC_DEPLOYMENT_ID` da mesma configuração da Epic. Não use os dados de login de jogadores. Faça redeploy e abra **Integrações → Conectar Epic Games**. Se faltar qualquer variável, o botão ficará indisponível.
+4. O [fluxo OAuth da Epic](https://dev.epicgames.com/docs/web-api-ref/authentication) identifica o perfil. Guardamos um hash do identificador e a data da vinculação. Os tokens não são persistidos. Desvincular apaga a associação local. Gerencie a autorização externa na própria Epic. A lista importada pode ser removida separadamente.
+
+O vínculo não concede acesso à biblioteca completa ou ao checkout de outros jogos. A GOG usa apenas importação manual. O fluxo da Epic foi testado com respostas simuladas e precisa de validação com um cliente real. Os testes locais rodam com `node --test`.
 
 ## Atualizar da v0.1 para a v0.2
 
@@ -12,7 +29,7 @@ Radar privado de jogos grátis para até 25 contas, incluindo o administrador. O
 4. Em Admin, a atualização manual respeita um intervalo mínimo de um minuto entre tentativas e não roda em paralelo. Pausar uma loja oculta suas ofertas e interrompe os alertas sem apagar resgates. A consulta compartilhada da GamerPower continua.
 5. O filtro Ofertas e as notificações excluem acesso temporário e títulos identificados como sempre gratuitos. Todos os tipos exibe essas categorias. A classificação usa pistas textuais e não comprova o preço, a disponibilidade ou a duração da licença. Ofertas com mesma loja, tipo e título normalizado são agrupadas na visualização. O destaque considera o maior preço de referência entre ofertas diretas filtradas.
 
-O backend consulta apenas o primeiro redirecionamento com HEAD em URLs /open/ da [GamerPower](https://www.gamerpower.com/), até 24 por ciclo, com cache de um dia. Quando a resposta aponta para uma página de produto HTTPS reconhecida, o botão Abrir loja usa o destino sem parâmetros. Para chaves, destinos desconhecidos ou erros, o botão Ver oferta permanece na fonte. A aba Integrações mostra o estado das fontes e o vínculo real do Telegram. Não há vinculação das contas de lojas nem resgate automático.
+O backend consulta apenas o primeiro redirecionamento com HEAD em URLs /open/ da [GamerPower](https://www.gamerpower.com/), até 24 por ciclo, com cache de um dia. Quando a resposta aponta para uma página de produto HTTPS reconhecida, o botão Abrir loja usa o destino sem parâmetros. Para chaves, destinos desconhecidos ou erros, o botão Ver oferta permanece na fonte. A aba Integrações mostra o estado das fontes e o vínculo real do Telegram. O resgate continua manual.
 
 ## Publicar no Coolify
 

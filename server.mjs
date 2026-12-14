@@ -1,3 +1,4 @@
+import {accounts,supported} from './accounts.mjs'
 import {kinds,resolveLinks} from './offers.mjs'
 import {createServer} from 'node:http'
 import {readFileSync} from 'node:fs'
@@ -6,6 +7,7 @@ const {BASE_URL:base,ADMIN_EMAIL,GOOGLE_CLIENT_ID:client_id,GOOGLE_CLIENT_SECRET
 if(!base||new URL(base).origin!==base||!base.startsWith('https://')||!ADMIN_EMAIL||!client_id||!client_secret||!!bot!==!!name)throw Error('Confira .env.example, use HTTPS sem barra final')
 const admin=ADMIN_EMAIL.toLowerCase()
 const {run,one,all,list,mark,sync,enabled}=database(process.env.DB_PATH||'loot.sqlite')
+const profiles=accounts({run,all,one},base)
 run('INSERT OR IGNORE INTO members(email) VALUES(?)',admin)
 const member=e=>one('SELECT * FROM members WHERE email=?',e)
 const getMeta=k=>one('SELECT v FROM meta WHERE k=?',k)?.v||0
@@ -16,7 +18,7 @@ async function request(url,body){
  return r.status===201?[]:r.json()
 }
 const redirect_uri=base+'/auth/callback'
-const files={'/':['index.html','text/html'],'/style.css':['style.css','text/css'],'/app.js':['app.js','text/javascript'],'/icon.svg':['icon.svg','image/svg+xml'],'/manifest.webmanifest':['manifest.webmanifest','application/manifest+json']}
+const files={'/library.js':['library.js','text/javascript'],'/':['index.html','text/html'],'/style.css':['style.css','text/css'],'/app.js':['app.js','text/javascript'],'/icon.svg':['icon.svg','image/svg+xml'],'/manifest.webmanifest':['manifest.webmanifest','application/manifest+json']}
 async function handle(req,res){
  const url=new URL(req.url,base), path=url.pathname
  res.setHeader('Cache-Control','no-store')
@@ -55,19 +57,32 @@ async function handle(req,res){
  const key=hash(cookies['__Host-session']||'')
  const email=one('SELECT email FROM sessions WHERE key=? AND expires>?',key,Date.now())?.email
  if(!email)return send({},401)
+ if(req.method==='GET'&&path==='/auth/epic/callback'){
+   const linked=await profiles.complete(key,email,url.searchParams).catch(()=>false)
+   return go(linked?'/?epic=linked':'/?epic=failed')
+ }
  const root=email===admin
  if(req.method==='GET'&&path==='/api'){
    const m=member(email)
    run('UPDATE members SET last_seen=? WHERE email=?',Date.now(),email)
-   return send({email,stores,kinds,enabled:enabled(),metrics:root?metrics():undefined,shops:JSON.parse(m.shops),connected:!!m.chat,bot:!!bot,games:list(email),last:getMeta('sync'),paused:!!getMeta('paused'),
+   return send({accounts:profiles.info(email),email,stores,kinds,enabled:enabled(),metrics:root?metrics():undefined,shops:JSON.parse(m.shops),connected:!!m.chat,bot:!!bot,games:list(email),last:getMeta('sync'),paused:!!getMeta('paused'),
      members:root?all('SELECT email,sub IS NOT NULL AS registered,last_seen,(SELECT count(*) FROM marks WHERE marks.email=members.email AND state=\'claimed\') AS total FROM members'):undefined})
  }
  if(req.method!=='POST'||req.headers.origin!==base||req.headers['content-type']!=='application/json')return send({},403)
  let body=''
  req.setEncoding('utf8')
- for await(const chunk of req){body+=chunk;if(body.length>4096)return send({},413)}
+ for await(const chunk of req){body+=chunk;if(body.length>(path==='/library/import'?600000:4096))return send({},413)}
  const b=JSON.parse(body)
- if(path==='/logout'){run('DELETE FROM sessions WHERE key=?',key);cookie('session','',0)}
+ if(path==='/epic/start'){
+   const url=profiles.start(key)
+   return url?send({url}):send({},409)
+ }
+ if(path==='/epic/unlink')profiles.disconnect(email)
+ else if(path==='/library/import'){
+   if(!profiles.save(email,b.shop,b.titles))return send({},400)
+ }
+ else if(path==='/library/clear'&&supported.includes(b.shop))run('DELETE FROM imports WHERE email=? AND shop=?',email,b.shop)
+ else if(path==='/logout'){run('DELETE FROM sessions WHERE key=?',key);cookie('session','',0)}
  else if(path==='/mark'&&mark(email,b.id,b.state))return send({})
  else if(path==='/shops'&&Array.isArray(b.shops))run('UPDATE members SET shops=? WHERE email=?',JSON.stringify(stores.filter(x=>b.shops.includes(x))),email)
  else if(path==='/link'&&bot){

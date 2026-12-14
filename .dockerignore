@@ -1,6 +1,7 @@
 *
 !*.mjs
 !app.js
+!library.js
 !index.html
 !icon.svg
 !style.css

@@ -55,3 +55,10 @@ s{color:#a4adba;font-size:14px;font-weight:400;margin-right:6px}
 .actions>*{margin:0!important}
 .actions button:last-child:not(:only-child){background:transparent;color:#c4ccda}
 @media(max-width:650px){.bar input{flex-basis:100%}.bar select{flex:1;min-width:0}.stats{grid-template-columns:1fr 1fr;gap:8px}.stats div{padding:12px;font-size:12px}.stats div:last-child:nth-child(odd){grid-column:span 2}.stats strong{font-size:18px}.actions>*{font-size:12px!important;padding:9px!important}}
+.library{padding:16px 0;border-top:1px solid var(--line)}
+summary{cursor:pointer;font-weight:650}
+.library textarea{display:block;width:100%;border-radius:12px;border:1px solid var(--line);background:#0c1016;padding:15px;color:inherit;margin:14px 0;font:inherit;resize:vertical}
+.library input{width:100%}
+dialog{width:min(420px,92%);border:1px solid var(--line);background:#141922;color:inherit;border-radius:20px;padding:26px}
+dialog button{margin-top:8px}
+dialog::backdrop{background:#050709cd}
