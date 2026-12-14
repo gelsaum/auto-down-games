@@ -1,10 +1,11 @@
+import {kinds,resolveLinks} from './offers.mjs'
 import {createServer} from 'node:http'
 import {readFileSync} from 'node:fs'
 import {database,stores,hash,token} from './core.mjs'
 const {BASE_URL:base,ADMIN_EMAIL,GOOGLE_CLIENT_ID:client_id,GOOGLE_CLIENT_SECRET:client_secret,TELEGRAM_TOKEN:bot,TELEGRAM_NAME:name}=process.env
 if(!base||new URL(base).origin!==base||!base.startsWith('https://')||!ADMIN_EMAIL||!client_id||!client_secret||!!bot!==!!name)throw Error('Confira .env.example, use HTTPS sem barra final')
 const admin=ADMIN_EMAIL.toLowerCase()
-const {run,one,all,list,mark,sync}=database(process.env.DB_PATH||'loot.sqlite')
+const {run,one,all,list,mark,sync,enabled}=database(process.env.DB_PATH||'loot.sqlite')
 run('INSERT OR IGNORE INTO members(email) VALUES(?)',admin)
 const member=e=>one('SELECT * FROM members WHERE email=?',e)
 const getMeta=k=>one('SELECT v FROM meta WHERE k=?',k)?.v||0
@@ -57,8 +58,9 @@ async function handle(req,res){
  const root=email===admin
  if(req.method==='GET'&&path==='/api'){
    const m=member(email)
-   return send({email,stores,shops:JSON.parse(m.shops),connected:!!m.chat,bot:!!bot,games:list(email),last:getMeta('sync'),paused:!!getMeta('paused'),
-     members:root?all('SELECT email,sub IS NOT NULL AS registered FROM members'):undefined})
+   run('UPDATE members SET last_seen=? WHERE email=?',Date.now(),email)
+   return send({email,stores,kinds,enabled:enabled(),metrics:root?metrics():undefined,shops:JSON.parse(m.shops),connected:!!m.chat,bot:!!bot,games:list(email),last:getMeta('sync'),paused:!!getMeta('paused'),
+     members:root?all('SELECT email,sub IS NOT NULL AS registered,last_seen,(SELECT count(*) FROM marks WHERE marks.email=members.email AND state=\'claimed\') AS total FROM members'):undefined})
  }
  if(req.method!=='POST'||req.headers.origin!==base||req.headers['content-type']!=='application/json')return send({},403)
  let body=''
@@ -77,6 +79,12 @@ async function handle(req,res){
    run('DELETE FROM links WHERE email=?',email)
    run('UPDATE members SET chat=NULL WHERE email=?',email)
  }else if(root&&path==='/pause')setMeta('paused',Number(!getMeta('paused')))
+ else if(root&&path==='/platform'&&stores.includes(b.shop))setMeta('off:'+b.shop,Number(enabled().includes(b.shop)))
+ else if(root&&path==='/refresh'){
+   if(busy||getMeta('paused')||Date.now()-getMeta('attempt')<60000)return send({},409)
+   cycle()
+   return send({started:true},202)
+ }
  else if(root&&['/invite','/remove'].includes(path)){
    const e=String(b.email).trim().toLowerCase()
    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)||e===admin)return send({},400)
@@ -95,7 +103,7 @@ async function telegram(method,data){
  return response.result
 }
 const message=(chat_id,text,buttons)=>telegram('sendMessage',{chat_id,text,reply_markup:buttons&&{inline_keyboard:buttons}})
-const pending=m=>list(m.email).filter(g=>g.state==='pending'&&JSON.parse(m.shops).includes(g.shop))
+const pending=m=>list(m.email).filter(g=>g.state==='pending'&&!['Acesso temporário','Grátis permanente'].includes(g.kind)&&JSON.parse(m.shops).includes(g.shop))
 async function update(u){
  const cb=u.callback_query,msg=cb?.message||u.message
  if(msg?.chat.type!=='private')return
@@ -128,10 +136,10 @@ async function poll(){
   try{
    const updates=await telegram('getUpdates',{offset:getMeta('offset'),timeout:9,allowed_updates:['message','callback_query']})
    for(const u of updates){
-    try{await update(u)}catch{console.warn('Erro ao responder Telegram')}
+    try{await update(u)}catch{setMeta('telegramError',Date.now());console.warn('Erro ao responder Telegram')}
     setMeta('offset',u.update_id+1)
    }
-  }catch{console.warn('Telegram indisponível');await delay(10000)}
+  }catch{setMeta('telegramError',Date.now());console.warn('Telegram indisponível');await delay(10000)}
   await delay(300)
  }
 }
@@ -147,23 +155,46 @@ async function notify(){
    if(repeat&&(!soon||sent('soon')))continue
    const end=g.deadline?new Date(g.deadline).toLocaleString('pt-BR',{timeZone:'America/Asuncion'})+' (Assunção, estimativa)':'Sem prazo informado'
    try{
-    await message(m.chat,(repeat?'Últimas horas':'Novo no radar')+' · '+g.shop+'\n'+g.title+'\n'+end+'\nConfira o preço final na loja. Fonte: GamerPower.com',
+    await message(m.chat,(repeat?'Últimas horas':'Novo no radar')+' · '+g.shop+' · '+g.kind+'\n'+g.title+'\n'+end+'\nConfira o preço final na loja. Fonte: https://www.gamerpower.com',
       [[{text:'Ver oferta',url:g.url}],[{text:'Já resgatei',callback_data:'claimed:'+g.id},{text:'Ignorar',callback_data:'ignored:'+g.id}]])
     for(const k of soon?['new','soon']:['new'])run('INSERT OR IGNORE INTO alerts VALUES(?,?,?)',m.email,g.id,k)
-   }catch{console.warn('Alerta não entregue');break}
+   }catch{setMeta('telegramError',Date.now());console.warn('Alerta não entregue');break}
    await delay(1100)
   }
  }
 }
+let busy=false, timer, cpu=0, sample=process.cpuUsage(), sampleTime=performance.now()
+setInterval(()=>{
+ const delta=process.cpuUsage(sample)
+ cpu=Math.round((delta.user+delta.system)/(performance.now()-sampleTime)/10)
+ sampleTime=performance.now()
+ sample=process.cpuUsage()
+},5000).unref()
+function metrics(){
+ return {busy,attempt:getMeta('attempt'),failure:getMeta('failure'),telegramError:getMeta('telegramError'),
+  uptime:Math.floor(process.uptime()),memory:Math.round(process.memoryUsage().rss/1048576),cpu,
+  expired:one('SELECT count(*) n FROM games WHERE active=1 AND deadline<=?',Date.now()).n}
+}
 async function cycle(){
- for(const table of ['links','sessions'])run('DELETE FROM '+table+' WHERE expires<=?',Date.now())
+ if(busy)return
+ clearTimeout(timer)
+ busy=true
  try{
-   if(!getMeta('paused')){
-    sync(await request('https://www.gamerpower.com/api/giveaways?type=game'))
-    if(bot)await notify()
-   }
- }catch{console.warn('Falha ao atualizar o radar')}
- setTimeout(cycle,1800000)
+   for(const table of ['links','sessions'])run('DELETE FROM '+table+' WHERE expires<=?',Date.now())
+   if(getMeta('paused'))return
+   setMeta('attempt',Date.now())
+   const rows=await request('https://www.gamerpower.com/api/giveaways?type=game')
+   await resolveLinks(rows,g=>one('SELECT checked,direct FROM games WHERE id=? AND url=?',g.id,g.open_giveaway_url))
+   if(getMeta('paused'))return
+   sync(rows)
+   if(bot)await notify().catch(()=>setMeta('telegramError',Date.now()))
+ }catch{
+   setMeta('failure',Date.now())
+   console.warn('Falha ao atualizar o radar')
+ }finally{
+   busy=false
+   timer=setTimeout(cycle,1800000)
+ }
 }
 cycle()
 if(bot)poll()
