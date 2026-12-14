@@ -1,0 +1,7 @@
+*
+!*.mjs
+!app.js
+!index.html
+!icon.svg
+!style.css
+!manifest.webmanifest
