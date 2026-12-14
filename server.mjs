@@ -1,3 +1,4 @@
+import {jobs} from './jobs.mjs'
 import {accounts,supported} from './accounts.mjs'
 import {kinds,resolveLinks} from './offers.mjs'
 import {createServer} from 'node:http'
@@ -12,6 +13,7 @@ run('INSERT OR IGNORE INTO members(email) VALUES(?)',admin)
 const member=e=>one('SELECT * FROM members WHERE email=?',e)
 const getMeta=k=>one('SELECT v FROM meta WHERE k=?',k)?.v||0
 const setMeta=(k,v)=>run('INSERT OR REPLACE INTO meta VALUES(?,?)',k,v)
+const agents=jobs({run,all,one,list,mark},()=>!!getMeta('paused')||Date.now()-getMeta('sync')>7200000)
 async function request(url,body){
  const r=await fetch(url,{signal:AbortSignal.timeout(15000),...body})
  if(!r.ok)throw Error('upstream')
@@ -33,6 +35,24 @@ async function handle(req,res){
    const [file,type]=files[path]
    res.writeHead(200,{'Content-Type':type+'; charset=utf-8'})
    return res.end(readFileSync(file))
+ }
+ if(path==='/agent'&&req.method==='POST'){
+   if(req.headers.origin||req.headers['content-type']!=='application/json')return send({},403)
+   const match=/^Bearer ([0-9a-f]{64})$/.exec(req.headers.authorization||'')
+   if(!match)return send({},401)
+   let raw=''
+   for await(const chunk of req){raw+=chunk;if(raw.length>1024)return send({},413)}
+   const {action,id,report}=JSON.parse(raw)
+   const result=agents.handle(match[1],action,id,report)
+   if(!result)return send({},403)
+   const {notice,...value}=result
+   if(notice&&bot){
+     const m=member(notice.email)
+     if(m?.chat&&JSON.parse(m.shops).includes('Epic Games Store')){
+       message(m.chat,'Epic · '+notice.title+'\n'+notice.detail,[[{text:'Conferir oferta',url:notice.url}]]).catch(()=>setMeta('telegramError',Date.now()))
+     }
+   }
+   return send(value)
  }
  if(path==='/health')return send({ok:!!one('SELECT 1')})
  if(path==='/auth/google'){
@@ -65,7 +85,7 @@ async function handle(req,res){
  if(req.method==='GET'&&path==='/api'){
    const m=member(email)
    run('UPDATE members SET last_seen=? WHERE email=?',Date.now(),email)
-   return send({accounts:profiles.info(email),email,stores,kinds,enabled:enabled(),metrics:root?metrics():undefined,shops:JSON.parse(m.shops),connected:!!m.chat,bot:!!bot,games:list(email),last:getMeta('sync'),paused:!!getMeta('paused'),
+   return send({agent:agents.status(email),accounts:profiles.info(email),email,stores,kinds,enabled:enabled(),metrics:root?metrics():undefined,shops:JSON.parse(m.shops),connected:!!m.chat,bot:!!bot,games:list(email),last:getMeta('sync'),paused:!!getMeta('paused'),
      members:root?all('SELECT email,sub IS NOT NULL AS registered,last_seen,(SELECT count(*) FROM marks WHERE marks.email=members.email AND state=\'claimed\') AS total FROM members'):undefined})
  }
  if(req.method!=='POST'||req.headers.origin!==base||req.headers['content-type']!=='application/json')return send({},403)
@@ -73,6 +93,10 @@ async function handle(req,res){
  req.setEncoding('utf8')
  for await(const chunk of req){body+=chunk;if(body.length>(path==='/library/import'?600000:4096))return send({},413)}
  const b=JSON.parse(body)
+ if(path==='/agent/config'){
+   const value=agents.configure(email,b.mode)
+   return value?send(value):send({},400)
+ }
  if(path==='/epic/start'){
    const url=profiles.start(key)
    return url?send({url}):send({},409)

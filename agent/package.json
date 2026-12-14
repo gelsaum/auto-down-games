@@ -1,0 +1,1 @@
+{"name":"lootradar-agent","private":true,"type":"module","engines":{"node":">=22"},"dependencies":{"playwright":"1.58.2"},"scripts":{"login":"node run.mjs login","check":"node --env-file=.env run.mjs check","watch":"node --env-file=.env run.mjs watch"}}

@@ -133,3 +133,30 @@ test('browser import accepts lines and JSON lists but rejects unexpected account
  }
  assert.throws(()=>read('{"account":"wrong document"}'))
 })
+
+import {jobs} from './jobs.mjs'
+test('agent respects user isolation, opt-in, reservation, pause and revocation',()=>{
+ const db=fixture()
+ db.sync([{...game,platforms:'Epic Games Store',end_date:new Date(Date.now()+600000).toISOString(),instructions:'Free to keep'}])
+ let paused=false
+ const q=jobs(db,()=>paused)
+ const {secret}=q.configure('one','pair')
+ const request=(action,result)=>q.handle(secret,action,5,result)
+ assert.equal(request('queue').mode,'test')
+ assert.equal(request('reserve'),undefined)
+ assert.ok(request('report','ready'))
+ assert.equal(db.list('one')[0].state,'pending')
+ q.configure('one','auto')
+ assert.equal(request('queue').offers.length,1)
+ paused=true
+ assert.equal(request('reserve'),undefined)
+ paused=false
+ assert.ok(request('reserve').reserved)
+ assert.equal(request('reserve'),undefined)
+ assert.equal(request('queue').offers.length,0)
+ assert.ok(request('report','claimed'))
+ assert.equal(db.list('one')[0].state,'claimed')
+ assert.equal(db.list('two')[0].state,'pending')
+ q.configure('one','off')
+ assert.equal(request('queue'),undefined)
+})

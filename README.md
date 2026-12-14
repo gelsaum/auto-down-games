@@ -2,7 +2,11 @@
 
 Radar privado de jogos grátis para até 25 contas, incluindo o administrador. O servidor consulta [GamerPower](https://www.gamerpower.com/api-read) a cada 30 minutos para todo o grupo. Steam, Epic Games Store, GOG e itch.io são filtradas pelo campo de plataforma. O PC pode ficar desligado.
 
-**O resgate é assistido.** Abra a oferta, confira a região, a duração da licença e o preço zero na loja. Depois de concluir, toque em **Já resgatei**. A biblioteca representa suas confirmações. O sistema não compra nem baixa jogos. Os preços são referências em USD, sem verificação regional. As datas sem fuso são interpretadas como UTC e podem divergir da loja. Promoções temporárias e chaves esgotadas podem passar pelo filtro.
+**Por padrão, o resgate é assistido.** Abra a oferta, confira a região, a duração da licença e o preço zero na loja. Depois de concluir, toque em **Já resgatei**. A biblioteca representa suas confirmações. O servidor principal não envia pedidos nem baixa jogos. Os preços são referências em USD, sem verificação regional. As datas sem fuso são interpretadas como UTC e podem divergir da loja. Promoções temporárias e chaves esgotadas podem passar pelo filtro.
+
+## v0.4 · Piloto opcional da Epic
+
+[Instalação individual, limites e testes](agent/README.md). Faça backup do volume, mantenha as variáveis existentes e atualize a main no Coolify. As tabelas agents e attempts são criadas na inicialização. O piloto começa desligado. Somente um agente instalado separadamente, com chave individual, sessão própria e autorização explícita no painel pode tentar finalizar pedidos na Epic. A simulação é o padrão após parear. A chave não concede acesso às credenciais da loja. O serviço na VPS continua usando apenas o radar e o Telegram até a instalação do agente. Steam e GOG continuam com confirmação manual.
 
 ## v0.3 · Integrações e listas pessoais
 
@@ -29,7 +33,7 @@ O vínculo não concede acesso à biblioteca completa ou ao checkout de outros j
 4. Em Admin, a atualização manual respeita um intervalo mínimo de um minuto entre tentativas e não roda em paralelo. Pausar uma loja oculta suas ofertas e interrompe os alertas sem apagar resgates. A consulta compartilhada da GamerPower continua.
 5. O filtro Ofertas e as notificações excluem acesso temporário e títulos identificados como sempre gratuitos. Todos os tipos exibe essas categorias. A classificação usa pistas textuais e não comprova o preço, a disponibilidade ou a duração da licença. Ofertas com mesma loja, tipo e título normalizado são agrupadas na visualização. O destaque considera o maior preço de referência entre ofertas diretas filtradas.
 
-O backend consulta apenas o primeiro redirecionamento com HEAD em URLs /open/ da [GamerPower](https://www.gamerpower.com/), até 24 por ciclo, com cache de um dia. Quando a resposta aponta para uma página de produto HTTPS reconhecida, o botão Abrir loja usa o destino sem parâmetros. Para chaves, destinos desconhecidos ou erros, o botão Ver oferta permanece na fonte. A aba Integrações mostra o estado das fontes e o vínculo real do Telegram. O resgate continua manual.
+O backend consulta apenas o primeiro redirecionamento com HEAD em URLs /open/ da [GamerPower](https://www.gamerpower.com/), até 24 por ciclo, com cache de um dia. Quando a resposta aponta para uma página de produto HTTPS reconhecida, o botão Abrir loja usa o destino sem parâmetros. Para chaves, destinos desconhecidos ou erros, o botão Ver oferta permanece na fonte. A aba Integrações mostra o estado das fontes e o vínculo real do Telegram. O resgate padrão continua manual.
 
 ## Publicar no Coolify
 

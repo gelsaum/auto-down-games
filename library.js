@@ -75,3 +75,15 @@ document.addEventListener('click',e=>{
 })
 window.addEventListener('focus',resumeClaim)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeClaim()})
+
+function agentPanel(){
+ const {mode,seen,history}=data.agent
+ return `<section><small>EPIC GAMES · EXPERIMENTAL</small><h2>Resgate automático</h2>
+ <p>O agente usa uma sessão separada da Epic na máquina onde você o instala. Só funciona enquanto ela estiver ligada e o agente estiver rodando. Não depende do vínculo de perfil abaixo.</p>
+ <a href="https://github.com/gelsaum/auto-down-games/tree/main/agent" target="_blank" rel="noopener noreferrer"><em>Guia de instalação ↗</em></a>
+ <p>Modo · ${mode==='auto'?'Automático':mode==='test'?'Simulação sem finalizar pedidos':'Desativado'}<br>Último contato · ${seen?date(seen):'Nenhum'}</p>
+ <div class="actions">${btn(mode?'Trocar chave':'Gerar chave de teste','agent:pair')}
+ ${mode?btn(mode==='auto'?'Voltar à simulação':'Ativar pedidos grátis',mode==='auto'?'agent:test':'agent:auto','primary')+btn('Revogar acesso','agent:off'):''}</div>
+ ${history.map(item=>`<div class="row"><b>${esc(item.title)}</b> ${date(item.updated)}<span>${esc(item.detail)}</span></div>`).join('')}
+ ${mode&&history.length?btn('Rever testes e pendências','agent:retry'):''}</section>`
+}

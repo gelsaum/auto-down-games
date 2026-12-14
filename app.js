@@ -34,7 +34,7 @@ function render(){
   return
  }
  if(tab==='Integrações'){
-  main.innerHTML=`<h1>Integrações</h1>${integrations()}<section><h2>Fontes de ofertas</h2>
+  main.innerHTML=`<h1>Integrações</h1>${agentPanel()}${integrations()}<section><h2>Fontes de ofertas</h2>
   <p>As lojas são monitoradas pela GamerPower. O resgate é confirmado por você na loja.</p>
   ${stores.map(shop=>`<div class="row">${shop}<b>${data.enabled.includes(shop)?'Monitorada':'Pausada'}</b></div>`).join('')}
   <h2>Alertas pelo Telegram</h2>
@@ -47,7 +47,7 @@ function render(){
  if(tab==='Admin'){
   const m=data.metrics
   const when=t=>t?date(t):'Sem registro'
-  main.innerHTML=`<small>LOOTRADAR / V0.3</small><h1>Administração<em>.</em></h1>
+  main.innerHTML=`<small>LOOTRADAR / V0.4</small><h1>Administração<em>.</em></h1>
   <div class="stats"><div>Última sincronização<strong>${when(last)}</strong></div><div>Memória do processo<strong>${m.memory} MiB</strong></div><div>CPU · 1 núcleo / 5 s<strong>${m.cpu}%</strong></div><div>Contas e convites<strong>${members.length} / 25</strong></div></div>
   <section><h2>${paused?'Radar pausado':m.busy?'Sincronização em curso':m.failure>last?'Falha na última consulta':'Monitoramento ativo'}</h2>
   <p>Última tentativa · ${when(m.attempt)} &nbsp; / &nbsp; Vencidas no lote · ${m.expired}</p>
@@ -105,6 +105,17 @@ async function post(path,body={}){
  if(r.status===409&&path==='refresh')return alert('Aguarde um minuto entre consultas e confira se o radar está ativo.')
  if(!r.ok)throw Error()
  if(path==='epic/start'||path==='link'){location.href=(await r.json()).url;return}
+ if(path==='agent/config'&&body.mode==='pair'){
+  const {secret}=await r.json()
+  const d=document.createElement('dialog')
+  d.innerHTML='<h2>Chave individual</h2><p>Copie agora para RADAR_KEY no arquivo .env do agente. Não compartilhe.</p><input readonly aria-label="Chave individual"><button>Fechar</button>'
+  d.querySelector('input').value=secret
+  d.querySelector('button').onclick=()=>d.close()
+  d.onclose=()=>d.remove()
+  document.body.append(d)
+  d.showModal()
+  d.querySelector('input').select()
+ }
  if(path==='shops')alert('Preferências salvas.')
  await load()
  }catch{alert('Ação não concluída. Confira os dados e recarregue o painel.')}
@@ -115,6 +126,11 @@ document.onclick=e=>{
  if(!a)return
  const [op,...parts]=a.split(':'),arg=parts.join(':')
  if(op==='tab'){tab=arg;kind=arg==='Biblioteca'?'Todos os tipos':'Ofertas';ignored=false;search='';filter='Todas';return load()}
+ if(op==='agent'){
+  const warnings={auto:'Autorizo o agente a concluir automaticamente pedidos de jogos grátis da Epic nesta conta. Entendo que há risco de erro, mudança de preço ou restrição da conta. Ativar?',pair:'Gerar chave individual e invalidar a anterior? O agente começa em simulação.',off:'Revogar a chave deste agente? Um pedido já iniciado pode terminar.'}
+  if(!warnings[arg]||confirm(warnings[arg]))return post('agent/config',{mode:arg})
+  return
+ }
  if(op==='import'||op==='clear')return manageList(op,Number(arg))
  if(op==='ignored'){ignored=!ignored;return cards()}
  if(op==='shops')return post(op,{shops:[...main.querySelectorAll(':checked')].map(x=>x.value)})
