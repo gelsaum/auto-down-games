@@ -1,4 +1,4 @@
-import {cloudProbe,summary,visibleGames} from './epic-cloud.mjs'
+import {cloudProbe,summary,visibleGames,epicLinks,epicCard} from './epic-cloud.mjs'
 import {jobs} from './jobs.mjs'
 import {accounts,supported} from './accounts.mjs'
 import {kinds,resolveLinks} from './offers.mjs'
@@ -56,7 +56,7 @@ async function handle(req,res){
    }
    return send(value)
  }
- if(path==='/health')return send({ok:!!one('SELECT 1'),version:'0.5.4'})
+ if(path==='/health')return send({ok:!!one('SELECT 1'),version:'0.6.0'})
  if(path==='/auth/google'){
    const state=token()
    cookie('state',state,600)
@@ -162,7 +162,7 @@ async function update(u){
    if(!link||m&&m.email!==link.email)return message(chat,'Link inválido ou conta já vinculada. Gere outro no painel.')
    run('DELETE FROM links WHERE email=?',link.email)
    run('UPDATE members SET chat=? WHERE email=?',chat,link.email)
-   return message(chat,'Radar conectado! Use /gratis, /biblioteca ou /parar.')
+   return message(chat,'Radar conectado! Use /gratis, /epic, /biblioteca ou /parar.')
  }
  if(!m)return message(chat,'Vincule sua conta pelo painel '+base)
  if(cb){
@@ -170,10 +170,26 @@ async function update(u){
    const ok=mark(m.email,Number(id),state)
    return telegram('answerCallbackQuery',{callback_query_id:cb.id,text:ok?'Atualizado no painel':'Ação inválida'})
  }
- if(/^\/epic(?: (PY|BR))?$/i.test(text.trim())){
-   if(m.email!==admin)return message(chat,'Consulta exclusiva da administração.')
-   const result=await testEpic(text.trim().toUpperCase().split(' ')[1]||'PY')
-   if(member(admin)?.chat!==chat)return
+ if(/^\/epic(?: (PY|BR|MEUS))?$/i.test(text.trim())){
+   const option=text.trim().toUpperCase().split(' ')[1]
+   const country=option==='BR'?'BR':'PY'
+   const result=await testEpic(country)
+   const current=member(m.email)
+   if(current?.chat!==chat)return
+   if(m.email!==admin||option==='MEUS'){
+     if(result.error)return message(chat,summary(result))
+     const links=epicLinks(result,pending(current))
+     if(!links.size)return message(chat,'Epic · '+country+' · Nenhuma oferta pendente correspondente no seu radar. Veja /gratis.')
+     for(const [id,offer] of [...links].slice(0,5)){
+       const user=member(m.email)
+       if(user?.chat!==chat)return
+       if(!pending(user).some(g=>g.id===id))continue
+       const card=epicCard(offer,id)
+       await message(chat,card.text,card.buttons)
+       await delay(1100)
+     }
+     return
+   }
    const buttons=visibleGames(result).slice(0,5).map(g=>[{text:g.title.slice(0,50)+' ↗',url:g.url}])
    return message(chat,summary(result),buttons.length?buttons:undefined)
  }
@@ -183,7 +199,7 @@ async function update(u){
    return message(chat,'Alertas desconectados.')
  }
  const games=text==='/biblioteca'?list(m.email).filter(g=>g.state==='claimed'):pending(m)
- return message(chat,(games.slice(0,12).map(g=>g.shop+' · '+g.title).join('\n')||'Nenhum jogo por aqui.')+'\n'+base+'\n/gratis · /biblioteca · /parar')
+ return message(chat,(games.slice(0,12).map(g=>g.shop+' · '+g.title).join('\n')||'Nenhum jogo por aqui.')+'\n'+base+'\n/gratis · /epic · /biblioteca · /parar')
 }
 async function poll(){
  while(true){
@@ -198,18 +214,27 @@ async function poll(){
  }
 }
 async function notify(){
+ const catalog=enabled().includes('Epic Games Store')?await testEpic('PY').catch(()=>null):null
  for(const m of all('SELECT * FROM members WHERE chat IS NOT NULL')){
-  for(const g of pending(m)){
+  const games=pending(m)
+  const links=epicLinks(catalog,games)
+  for(const g of games){
    if(getMeta('paused'))return
    const current=member(m.email)
    if(current?.chat!==m.chat||!pending(current).some(x=>x.id===g.id))continue
    const sent=kind=>one('SELECT 1 FROM alerts WHERE email=? AND id=? AND kind=?',m.email,g.id,kind)
-   const soon=g.deadline&&g.deadline-Date.now()<86400000
+   const offer=links.get(g.id)
+   const deadline=offer?.end||g.deadline
+   if(deadline&&deadline<=Date.now())continue
+   const soon=deadline&&deadline-Date.now()<86400000
    const repeat=sent('new')
    if(repeat&&(!soon||sent('soon')))continue
    const end=g.deadline?new Date(g.deadline).toLocaleString('pt-BR',{timeZone:'America/Asuncion'})+' (Assunção, estimativa)':'Sem prazo informado'
    try{
-    await message(m.chat,(repeat?'Últimas horas':'Novo no radar')+' · '+g.shop+' · '+g.kind+'\n'+g.title+'\n'+end+'\nConfira o preço final na loja. Fonte: https://www.gamerpower.com',
+    if(offer){
+     const card=epicCard(offer,g.id)
+     await message(m.chat,(repeat?'Últimas horas':'Novo no radar')+' · '+card.text,card.buttons)
+    }else await message(m.chat,(repeat?'Últimas horas':'Novo no radar')+' · '+g.shop+' · '+g.kind+'\n'+g.title+'\n'+end+'\nConfira o preço final na loja. Fonte: https://www.gamerpower.com',
       [[{text:'Ver oferta',url:g.url}],[{text:'Já resgatei',callback_data:'claimed:'+g.id},{text:'Ignorar',callback_data:'ignored:'+g.id}]])
     for(const k of soon?['new','soon']:['new'])run('INSERT OR IGNORE INTO alerts VALUES(?,?,?)',m.email,g.id,k)
    }catch{setMeta('telegramError',Date.now());console.warn('Alerta não entregue');break}

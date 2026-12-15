@@ -4,6 +4,12 @@ Radar privado de jogos grátis para até 25 contas, incluindo o administrador. O
 
 **Por padrão, o resgate é assistido.** Abra a oferta, confira a região, a duração da licença e o preço zero na loja. Depois de concluir, toque em **Já resgatei**. A biblioteca representa suas confirmações. O servidor principal não envia pedidos nem baixa jogos. Os preços são referências em USD, sem verificação regional. As datas sem fuso são interpretadas como UTC e podem divergir da loja. Promoções temporárias e chaves esgotadas podem passar pelo filtro.
 
+## v0.6 · Epic no Telegram
+
+Com o bot configurado, cada sincronização bem-sucedida consulta também a Epic PY se a loja estiver ativa. Nos alertas novos e lembretes, ofertas com título único e endereço compatível recebem link direto e prazo da Epic. Edições especiais pedem conferência manual. Sem correspondência ou com falha na Epic, continua o alerta comum. A consulta não altera prazos no painel nem adiciona jogos ausentes do GamerPower.
+
+No privado, membros vinculados podem pedir até cinco ofertas pendentes com /epic (PY) ou /epic BR. A região do comando vale só para a consulta. O administrador mantém o diagnóstico completo e pode testar a visão pessoal com `/epic meus`. Nenhuma variável adicional é necessária.
+
 ## v0.5 · Diagnóstico da Epic na VPS
 
 Atualize pelo Coolify sem alterar variáveis. No chat privado do administrador com o bot, envie `/epic` para o Paraguai ou `/epic BR` para o Brasil. Também disponível em **Admin → Diagnóstico da Epic**. O comando consulta a partir do servidor, sem agente local, login na Epic ou pedido. A resposta pode ficar em cache por um minuto por país. As novas mensagens de texto do bot usam links sem prévia automática.

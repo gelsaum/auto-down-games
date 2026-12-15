@@ -246,3 +246,35 @@ test('PY: zero original and final prices during an active edition window allow r
    assert.equal(visibleGames(inspectCatalog([{...edition,...changes}],[],now)).length,0)
  }
 })
+
+import {epicLinks,epicCard} from './epic-cloud.mjs'
+test('Epic Telegram offers keep separate personal histories and original IDs',()=>{
+ const db=database(':memory:')
+ db.run("INSERT INTO members(email) VALUES('a'),('b')")
+ const title='Skull and Bones Deluxe Edition'
+ db.sync([{...game,title:title+' (Epic Games) Giveaway',platforms:'Epic Games Store'}])
+ const offer={title,url:'https://store.epicgames.com/pt-BR/p/skull-and-bones--deluxe-edition',manual:true,end:Date.now()+3600000}
+ const result={country:'PY',manual:[offer]}
+ const links=email=>epicLinks(result,db.list(email))
+ const card=epicCard(links('a').get(5),5)
+ assert.match(card.text,/Confira a edição/)
+ assert.equal(card.buttons[0][0].url,offer.url)
+ assert.deepEqual(card.buttons[1].map(b=>b.callback_data),['claimed:5','ignored:5'])
+ db.mark('a',5,'claimed')
+ assert.equal(links('a').size,0)
+ assert.equal(links('b').size,1)
+ db.mark('b',5,'ignored')
+ assert.equal(links('b').size,0)
+ assert.equal(db.list('a')[0].state,'claimed')
+})
+test('Epic Telegram falls back when unavailable, ambiguous, expired or conflicting',()=>{
+ const g={id:1,title:'Example',shop:'Epic Games Store',kind:'Direto',state:'pending'}
+ const offer={title:g.title,end:100,url:'https://store.epicgames.com/en-US/p/example'}
+ const r={country:'BR',matched:[offer]}
+ assert.equal(epicLinks(r,[g],1).get(1).url,'https://store.epicgames.com/pt-BR/p/example')
+ for(const catalog of [null,{error:'offline'},{...r,manual:[offer]},{matched:[{...offer,url:'https://other.example'}]}])
+  assert.equal(epicLinks(catalog,[g],1).size,0)
+ for(const rows of [[g,g],[{...g,kind:'Chave'}],[{...g,direct:'https://store.epicgames.com/p/different'}]])
+  assert.equal(epicLinks(r,rows,1).size,0)
+ assert.equal(epicLinks(r,[g],100).size,0)
+})

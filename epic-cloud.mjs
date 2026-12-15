@@ -114,3 +114,31 @@ export function summary(r){
   ...games.slice(0,10).map(g=>g.title+' — '+(g.reason||'No radar')+' · até '+new Date(g.end).toLocaleString('pt-BR',{timeZone:'America/Asuncion',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})),
   'Consulta pública. Nenhum pedido enviado.'].join('\n')
 }
+
+// Keep the original radar ID so existing personal marks and reminder history apply.
+export function epicLinks(result,radar,now=Date.now()){
+ const links=new Map()
+ if(!result||result.error)return links
+ const offers=visibleGames(result)
+ for(const offer of offers){
+  if(!(offer.end>now)||!/^https:\/\/store\.epicgames\.com\/(?:en-US|pt-BR)\/p\/[\w-]+$/.test(offer.url))continue
+  const same=g=>key(g.title)===key(offer.title)
+  if(offers.filter(same).length!==1)continue
+  const games=radar.filter(g=>g.shop==='Epic Games Store'&&same(g))
+  if(games.length!==1)continue
+  const [game]=games
+  if(!['Direto','A confirmar'].includes(game.kind)||game.state!=='pending')continue
+  if(game.direct&&game.direct.split('/').filter(Boolean).at(-1)!==offer.url.split('/').at(-1))continue
+  links.set(game.id,{...offer,url:offer.url.replace('/en-US/','/pt-BR/'),country:result.country})
+ }
+ return links
+}
+export function epicCard(offer,id){
+ const end=new Date(offer.end).toLocaleString('pt-BR',{timeZone:'America/Asuncion'})
+ return {
+  text:'Epic · '+offer.country+' · '+offer.title+'\nAté '+end+' (Assunção)\n'+
+    (offer.manual?'Confira a edição e se o jogo completo é grátis.':'Confira se o total é zero.')+
+    ' Confirme na Epic antes de marcar o resgate.\nFonte: Epic Games Store e GamerPower',
+  buttons:[[{text:'Abrir na Epic ↗',url:offer.url}],[{text:'Já resgatei',callback_data:'claimed:'+id},{text:'Ignorar',callback_data:'ignored:'+id}]]
+ }
+}
