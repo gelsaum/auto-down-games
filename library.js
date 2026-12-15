@@ -12,11 +12,37 @@ function readTitles(content){
   return title.trim()
  })
 }
+async function showEpicOffers(){
+ const box=document.getElementById('epicOffers')
+ box.textContent='Consultando a Epic…'
+ try{
+  const response=await fetch('/epic/offers',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+  if(!response.ok)throw Error()
+  const result=await response.json()
+  if(result.error){box.textContent=result.error;return}
+  box.innerHTML=result.offers.map(o=>`<div class="library"><b>${esc(o.title)}</b>
+   <p>Até ${date(o.end)} · ${o.manual?'Confira a edição e o preço final':'Confira se o total é zero'}.</p>
+   <div class="actions"><a class="primary" target="_blank" rel="noopener noreferrer" data-offer="${o.id}" href="${esc(o.url)}">Abrir na Epic ↗</a>
+   ${btn('Já resgatei','claimed:'+o.id)}${btn('Ignorar','ignoredGame:'+o.id)}</div></div>`).join('')||'Nenhuma oferta pendente do radar coincide com o catálogo da Epic nesta região.'
+ }catch{box.textContent='Consulta indisponível. Tente novamente em um minuto.'}
+}
 function integrations(){
- const {ready,linked,libraries}=data.accounts
- return `<section class="account"><small>EPIC ACCOUNT SERVICES</small><h2>Perfil Epic Games</h2>
- <p>${linked?'Perfil vinculado em '+date(linked)+'.':ready?'Autorize seu perfil básico no site da Epic.':'O administrador ainda não configurou o cliente Epic.'} O vínculo identifica a conta. Os jogos são importados separadamente.</p>
- ${linked?btn('Desvincular perfil','epic/unlink'):ready?btn('Conectar Epic Games','epic/start','primary'):''}
+ const {ready,linked,libraries,region,setup}=data.accounts
+ const alerts=data.connected&&data.shops.includes('Epic Games Store')
+ return `<section class="account"><small>EPIC GAMES STORE · ${esc(region)}</small><h2>Resgate na loja</h2>
+ <p>${data.paused||!data.enabled.includes('Epic Games Store')?'Monitoramento pausado.':alerts?'Alertas automáticos ativos no Telegram.':'Para receber alertas, vincule o Telegram e selecione a Epic em Lojas nos alertas.'} A VPS acompanha as ofertas com seu PC desligado. Só você confirma o pedido na Epic.</p>
+ <p>Região das consultas e alertas da Epic</p>
+ <div class="regions">${btn('Paraguai','region:PY',region==='PY'?'primary':'')}${btn('Brasil','region:BR',region==='BR'?'primary':'')}</div>
+ <p>${btn('Consultar minhas ofertas','offers','primary')}</p><div id="epicOffers" aria-live="polite"></div>
+ </section>
+ <section><small>OPCIONAL · EPIC ACCOUNT SERVICES</small><h2>Perfil Epic Games</h2>
+ <p>${linked?'Perfil vinculado em '+date(linked)+'.':ready?'Autorize seu perfil básico no site da Epic.':'Vínculo de perfil indisponível até a configuração pelo administrador.'} O vínculo só identifica sua conta. Ele não autoriza pedidos nem importa sua biblioteca.</p>
+ ${linked?btn('Desvincular perfil','epic/unlink'):ready?btn('Conectar perfil Epic Games','epic/start','primary'):''}
+ ${setup?`<details class="library" ${ready?'':'open'}><summary>Configuração do administrador</summary>
+ <p>1. No <a href="https://dev.epicgames.com/portal/" target="_blank" rel="noopener noreferrer"><em>portal da Epic ↗</em></a>, associe um cliente OAuth ao aplicativo Epic Account Services com acesso ao perfil básico.</p>
+ <p>2. Cadastre este endereço de retorno no cliente OAuth.</p><input readonly aria-label="Endereço de retorno da Epic" value="${esc(setup.redirect_uri)}">
+ <p>3. No Coolify, configure as variáveis de execução e faça o redeploy. Mantenha o segredo apenas no servidor.</p>
+ ${setup.missing.length?'Faltam '+setup.missing.map(esc).join(', '):'Variáveis presentes. Teste o vínculo para validar a autorização.'}</details>`:''}
  </section>
  <section><h2>Jogos que já tenho</h2>
  <p>Importe uma lista por loja para ocultar ofertas repetidas no radar e no Telegram. Use somente títulos. Não envie dados de login, cookies nem códigos.</p>
@@ -52,7 +78,7 @@ function manageList(op,i){
  if(confirm('Salvar '+titles.length+' títulos em '+shop+'?'+(previous.length?' Esta ação substitui a lista anterior.':'')))return post('library/import',{shop,titles})
 }
 function resumeClaim(){
- if(!data||tab!=='Radar'||document.querySelector('dialog'))return
+ if(!data||!['Radar','Integrações'].includes(tab)||document.querySelector('dialog'))return
  const id=sessionStorage.getItem('lastOffer')
  if(!id)return
  sessionStorage.removeItem('lastOffer')
@@ -78,12 +104,12 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeClai
 
 function agentPanel(){
  const {mode,seen,history}=data.agent
- return `<section><small>EPIC GAMES · EXPERIMENTAL</small><h2>Resgate automático</h2>
- <p>O agente usa uma sessão separada da Epic na máquina onde você o instala. Só funciona enquanto ela estiver ligada e o agente estiver rodando. Não depende do vínculo de perfil abaixo.</p>
+ return `<section><details ${mode==='auto'?'open':''}><summary>Avançado · Agente local experimental${mode==='auto'?' · Automático ativo':''}</summary>
+ <p>O agente usa uma sessão separada da Epic na máquina onde você o instala. Só funciona enquanto ela estiver ligada e o agente estiver rodando. Não depende do vínculo de perfil.</p>
  <a href="https://github.com/gelsaum/auto-down-games/tree/main/agent" target="_blank" rel="noopener noreferrer"><em>Guia de instalação ↗</em></a>
  <p>Modo · ${mode==='auto'?'Automático':mode==='test'?'Simulação sem finalizar pedidos':'Desativado'}<br>Último contato · ${seen?date(seen):'Nenhum'}</p>
  <div class="actions">${btn(mode?'Trocar chave':'Gerar chave de teste','agent:pair')}
- ${mode?btn(mode==='auto'?'Voltar à simulação':'Ativar pedidos grátis',mode==='auto'?'agent:test':'agent:auto','primary')+btn('Revogar acesso','agent:off'):''}</div>
+ ${mode?(mode==='auto'?btn('Voltar à simulação','agent:test'):seen?btn('Ativar pedidos no agente local','agent:auto','primary'):'Aguardando o primeiro contato do agente local.')+btn('Revogar acesso','agent:off'):''}</div>
  ${history.map(item=>`<div class="row"><b>${esc(item.title)}</b> ${date(item.updated)}<span>${esc(item.detail)}</span></div>`).join('')}
- ${mode&&history.length?btn('Rever testes e pendências','agent:retry'):''}</section>`
+ ${mode&&history.length?btn('Rever testes e pendências','agent:retry'):''}</details></section>`
 }

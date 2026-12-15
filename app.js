@@ -20,7 +20,7 @@ async function load(){
  if(epic){
    tab='Integrações'
    history.replaceState(null,'','/')
-   alert(epic==='linked'?'Perfil Epic vinculado.':'Vínculo não concluído. Confira o cliente Epic, a conta e a autorização.')
+   alert(epic==='linked'?'Perfil Epic vinculado. O resgate continua na loja.':'Vínculo não concluído. Confira o cliente Epic, a conta e a autorização.')
  }
  render()
 }
@@ -34,7 +34,7 @@ function render(){
   return
  }
  if(tab==='Integrações'){
-  main.innerHTML=`<h1>Integrações</h1>${agentPanel()}${integrations()}<section><h2>Fontes de ofertas</h2>
+  main.innerHTML=`<h1>Integrações</h1>${integrations()}${agentPanel()}<section><h2>Fontes de ofertas</h2>
   <p>As lojas são monitoradas pela GamerPower. O resgate é confirmado por você na loja.</p>
   ${stores.map(shop=>`<div class="row">${shop}<b>${data.enabled.includes(shop)?'Monitorada':'Pausada'}</b></div>`).join('')}
   <h2>Alertas pelo Telegram</h2>
@@ -130,6 +130,8 @@ document.onclick=async e=>{
  if(!a)return
  const [op,...parts]=a.split(':'),arg=parts.join(':')
  if(op==='tab'){tab=arg;kind=arg==='Biblioteca'?'Todos os tipos':'Ofertas';ignored=false;search='';filter='Todas';return load()}
+ if(op==='region')return post('epic/region',{country:arg})
+ if(op==='offers')return showEpicOffers()
  if(op==='probe'){
   clearTimeout(refreshTimer)
   const box=document.querySelector('#probe')

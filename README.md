@@ -4,6 +4,12 @@ Radar privado de jogos grátis para até 25 contas, incluindo o administrador. O
 
 **Por padrão, o resgate é assistido.** Abra a oferta, confira a região, a duração da licença e o preço zero na loja. Depois de concluir, toque em **Já resgatei**. A biblioteca representa suas confirmações. O servidor principal não envia pedidos nem baixa jogos. Os preços são referências em USD, sem verificação regional. As datas sem fuso são interpretadas como UTC e podem divergir da loja. Promoções temporárias e chaves esgotadas podem passar pelo filtro.
 
+## v0.7 · Integrações
+
+Em **Integrações → Resgate na loja**, escolha Paraguai (padrão) ou Brasil para as consultas pessoais e para os links e prazos da Epic nos alertas. **Consultar minhas ofertas** compara o catálogo com os jogos pendentes no painel, inclusive quando os alertas pessoais estão desligados. O Telegram respeita as lojas selecionadas. A preferência fica em epic_region e não muda a região da conta na loja. No Telegram, /epic meus usa a região salva. O diagnóstico administrativo /epic continua usando PY.
+
+O administrador vê o endereço de retorno e as variáveis ausentes em **Perfil Epic Games**. A presença das variáveis não valida credenciais. O login é opcional e não dá acesso a pedidos. A opção experimental fica em **Avançado** e exige contato prévio do agente local. A VPS não finaliza compras.
+
 ## v0.6 · Epic no Telegram
 
 Com o bot configurado, cada sincronização bem-sucedida consulta também a Epic PY se a loja estiver ativa. Nos alertas novos e lembretes, ofertas com título único e endereço compatível recebem link direto e prazo da Epic. Edições especiais pedem conferência manual. Sem correspondência ou com falha na Epic, continua o alerta comum. A consulta não altera prazos no painel nem adiciona jogos ausentes do GamerPower.
@@ -32,7 +38,7 @@ A nova lista substitui a anterior. Os títulos são armazenados no SQLite da VPS
 
 1. No [portal da Epic](https://dev.epicgames.com/portal/), configure um produto, um aplicativo Epic Account Services com permissão de perfil básico e um cliente OAuth para servidor associado ao aplicativo. Confira as exigências de acesso para convidados externos antes de distribuir ao grupo.
 2. Cadastre o redirecionamento HTTPS exato `BASE_URL/auth/epic/callback`, por exemplo `https://lootradar.codeart.com.py/auth/epic/callback`. O callback do Google permanece separado.
-3. No Coolify, configure em runtime `EPIC_CLIENT_ID`, `EPIC_CLIENT_SECRET` e `EPIC_DEPLOYMENT_ID` da mesma configuração da Epic. Não use os dados de login de jogadores. Faça redeploy e abra **Integrações → Conectar Epic Games**. Se faltar qualquer variável, o botão ficará indisponível.
+3. No Coolify, configure em runtime `EPIC_CLIENT_ID`, `EPIC_CLIENT_SECRET` e `EPIC_DEPLOYMENT_ID` da mesma configuração da Epic. Não use os dados de login de jogadores. Faça redeploy e abra **Integrações → Perfil Epic Games → Conectar perfil Epic Games**. Se faltar qualquer variável, o botão ficará indisponível.
 4. O [fluxo OAuth da Epic](https://dev.epicgames.com/docs/web-api-ref/authentication) identifica o perfil. Guardamos um hash do identificador e a data da vinculação. Os tokens não são persistidos. Desvincular apaga a associação local. Gerencie a autorização externa na própria Epic. A lista importada pode ser removida separadamente.
 
 O vínculo não concede acesso à biblioteca completa ou ao checkout de outros jogos. A GOG usa apenas importação manual. O fluxo da Epic foi testado com respostas simuladas e precisa de validação com um cliente real. Os testes locais rodam com `node --test`.

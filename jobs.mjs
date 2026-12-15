@@ -18,6 +18,7 @@ export function jobs({run,all,one,list,mark},paused){
   return {...config,history:history.map(r=>({...r,detail:outcomes[r.status]||'Pedido reservado. Confira a loja antes de repetir.'}))}
  }
  function configure(email,mode){
+  if(mode==='auto'&&!one('SELECT 1 FROM agents WHERE email=? AND seen IS NOT NULL',email))return null
   if(mode==='retry'){
    run("DELETE FROM attempts WHERE email=? AND status IN ('manual','unavailable','ready')",email)
    return {}

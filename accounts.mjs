@@ -4,7 +4,15 @@ const digest=s=>createHash('sha256').update(s).digest('hex')
 export const titleKey=s=>s.replace(/[™®©]/g,'').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ')
 export function accounts({run,all,one},base,env=process.env,transport=fetch){
  const {EPIC_CLIENT_ID:client_id,EPIC_CLIENT_SECRET:secret,EPIC_DEPLOYMENT_ID:deployment_id}=env
- const ready=!!(client_id&&secret&&deployment_id)
+ const missing=['EPIC_CLIENT_ID','EPIC_CLIENT_SECRET','EPIC_DEPLOYMENT_ID'].filter(k=>!env[k]?.trim())
+ const ready=!missing.length
+ run("CREATE TABLE IF NOT EXISTS epic_region(email TEXT PRIMARY KEY REFERENCES members ON DELETE CASCADE,country TEXT NOT NULL CHECK(country IN ('PY','BR')))")
+ const region=email=>one('SELECT country FROM epic_region WHERE email=?',email)?.country||'PY'
+ function setRegion(email,country){
+  if(!['PY','BR'].includes(country))return false
+  run('INSERT OR REPLACE INTO epic_region VALUES(?,?)',email,country)
+  return true
+ }
  const redirect_uri=base+'/auth/epic/callback'
  run('CREATE TABLE IF NOT EXISTS epic_flow(session TEXT PRIMARY KEY REFERENCES sessions(key) ON DELETE CASCADE,state TEXT,expires INTEGER)')
  run('CREATE TABLE IF NOT EXISTS epic_profile(email TEXT PRIMARY KEY REFERENCES members ON DELETE CASCADE,identity TEXT UNIQUE,linked INTEGER)')
@@ -42,12 +50,12 @@ export function accounts({run,all,one},base,env=process.env,transport=fetch){
   run('INSERT OR REPLACE INTO imports VALUES(?,?,?,?)',email,shop,JSON.stringify([...unique.values()]),Date.now())
   return true
  }
- function info(email){
-  return {ready,linked:one('SELECT linked FROM epic_profile WHERE email=?',email)?.linked||null,
+ function info(email,admin=false){
+  return {ready,region:region(email),setup:admin?{missing,redirect_uri}:undefined,linked:one('SELECT linked FROM epic_profile WHERE email=?',email)?.linked||null,
     libraries:supported.map(shop=>{
      const entry=one('SELECT titles,updated FROM imports WHERE email=? AND shop=?',email,shop)
      return {shop,updated:entry?.updated,titles:entry?JSON.parse(entry.titles):[]}
     })}
  }
- return {start,complete,disconnect,save,info}
+ return {start,complete,disconnect,save,info,region,setRegion}
 }

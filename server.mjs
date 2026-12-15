@@ -56,7 +56,7 @@ async function handle(req,res){
    }
    return send(value)
  }
- if(path==='/health')return send({ok:!!one('SELECT 1'),version:'0.6.0'})
+ if(path==='/health')return send({ok:!!one('SELECT 1'),version:'0.7.0'})
  if(path==='/auth/google'){
    const state=token()
    cookie('state',state,600)
@@ -87,7 +87,7 @@ async function handle(req,res){
  if(req.method==='GET'&&path==='/api'){
    const m=member(email)
    run('UPDATE members SET last_seen=? WHERE email=?',Date.now(),email)
-   return send({agent:agents.status(email),accounts:profiles.info(email),email,stores,kinds,enabled:enabled(),metrics:root?metrics():undefined,shops:JSON.parse(m.shops),connected:!!m.chat,bot:!!bot,games:list(email),last:getMeta('sync'),paused:!!getMeta('paused'),
+   return send({agent:agents.status(email),accounts:profiles.info(email,root),email,stores,kinds,enabled:enabled(),metrics:root?metrics():undefined,shops:JSON.parse(m.shops),connected:!!m.chat,bot:!!bot,games:list(email),last:getMeta('sync'),paused:!!getMeta('paused'),
      members:root?all('SELECT email,sub IS NOT NULL AS registered,last_seen,(SELECT count(*) FROM marks WHERE marks.email=members.email AND state=\'claimed\') AS total FROM members'):undefined})
  }
  if(req.method!=='POST'||req.headers.origin!==base||req.headers['content-type']!=='application/json')return send({},403)
@@ -104,6 +104,15 @@ async function handle(req,res){
  if(path==='/agent/config'){
    const value=agents.configure(email,b.mode)
    return value?send(value):send({},400)
+ }
+ if(path==='/epic/region')return profiles.setRegion(email,b.country)?send({}):send({},400)
+ if(path==='/epic/offers'){
+   const country=profiles.region(email)
+   if(!enabled().includes('Epic Games Store'))return send({error:'A loja está pausada pelo administrador.'})
+   const result=await testEpic(country)
+   if(result.error)return send({error:result.error})
+   const links=epicLinks(result,list(email))
+   return send({country,offers:[...links].map(([id,offer])=>({id,...offer}))})
  }
  if(path==='/epic/start'){
    const url=profiles.start(key)
@@ -172,7 +181,7 @@ async function update(u){
  }
  if(/^\/epic(?: (PY|BR|MEUS))?$/i.test(text.trim())){
    const option=text.trim().toUpperCase().split(' ')[1]
-   const country=option==='BR'?'BR':'PY'
+   const country=option==='MEUS'||(!option&&m.email!==admin)?profiles.region(m.email):option==='BR'?'BR':'PY'
    const result=await testEpic(country)
    const current=member(m.email)
    if(current?.chat!==chat)return
@@ -214,16 +223,19 @@ async function poll(){
  }
 }
 async function notify(){
- const catalog=enabled().includes('Epic Games Store')?await testEpic('PY').catch(()=>null):null
+ const catalogs=new Map()
  for(const m of all('SELECT * FROM members WHERE chat IS NOT NULL')){
   const games=pending(m)
-  const links=epicLinks(catalog,games)
+  const region=profiles.region(m.email)
+  if(games.some(g=>g.shop==='Epic Games Store')&&!catalogs.has(region))
+   catalogs.set(region,await testEpic(region).catch(()=>null))
+  const links=epicLinks(catalogs.get(region),games)
   for(const g of games){
    if(getMeta('paused'))return
    const current=member(m.email)
    if(current?.chat!==m.chat||!pending(current).some(x=>x.id===g.id))continue
    const sent=kind=>one('SELECT 1 FROM alerts WHERE email=? AND id=? AND kind=?',m.email,g.id,kind)
-   const offer=links.get(g.id)
+   const offer=region===profiles.region(m.email)?links.get(g.id):undefined
    const deadline=offer?.end||g.deadline
    if(deadline&&deadline<=Date.now())continue
    const soon=deadline&&deadline-Date.now()<86400000
