@@ -11,17 +11,32 @@ function exclusion(item,now){
   return 'Sem período ativo identificado'
  }
  if(!current.some(p=>Date.parse(p.endDate)>now+120000))return 'Faltam até 2 minutos'
- if(item.offerType!=='BASE_GAME')return 'Tipo diferente de jogo base ou ausente'
  const price=item.price?.totalPrice
  if(!Number.isFinite(price?.discountPrice)||!Number.isFinite(price?.originalPrice))return 'Preço incompleto ou formato diferente'
  if(price.discountPrice!==0)return 'Preço final diferente de zero'
  if(price.originalPrice<=0)return 'Sem preço original positivo'
  if(!current.some(p=>p.discountSetting?.discountPercentage===0))return 'Desconto não confirmado'
+ if(item.offerType!=='BASE_GAME')return 'Tipo diferente de jogo base'
  return 'Endereço ou dados da oferta incompatíveis'
+}
+// Display-only review. Never turn a non-base product into a checkout job.
+function reviewEdition(item,now,eligible){
+ const type=String(item.offerType||'ausente').slice(0,30)
+ const edition=/\b(edition|edição|edición)\b/i.test(item.title)||/^(EDITION|GAME_EDITION)$/i.test(type)
+ if(!edition||/DLC|ADD.?ON|UPGRADE|VIRTUAL.?CURRENCY|SEASON.?PASS|DEMO|TRIAL|EXPANSION|SOUNDTRACK/i.test(type+' '+item.title))return
+ const promo=item.promotions.promotionalOffers.flatMap(g=>g.promotionalOffers||[]).find(p=>
+  Date.parse(p.startDate)<=now&&Date.parse(p.endDate)>now+120000&&p.discountSetting?.discountPercentage===0)
+ if(!promo)return
+ const paths=[...(item.offerMappings||[]),...(item.catalogNs?.mappings||[])].map(m=>m?.pageSlug)
+ const slug=[...paths,item.productSlug].find(s=>typeof s==='string'&&/^[a-z0-9_-]{1,200}$/i.test(s))
+ const found=eligible.some(g=>key(g.title)===key(item.title))
+ return {title:item.title.slice(0,140),end:Date.parse(promo.endDate),manual:true,
+  url:slug?'https://store.epicgames.com/pt-BR/p/'+slug:'https://store.epicgames.com/pt-BR/free-games',
+  reason:'Conferir edição na loja · '+type+(found?' · título no radar':' · fora do radar')}
 }
 export function inspectCatalog(items,radar,now=Date.now()){
  if(!Array.isArray(items))throw Error('schema')
- const matched=[],missing=[],excluded={},examples=[],accepted=[]
+ const matched=[],manual=[],missing=[],excluded={},examples=[],accepted=[]
  const eligible=radar.filter(g=>g.shop==='Epic Games Store'&&['Direto','A confirmar'].includes(g.kind))
  for(const item of items){
   let offer,reason
@@ -29,6 +44,10 @@ export function inspectCatalog(items,radar,now=Date.now()){
    if(!item||typeof item.title!=='string'||!item.title.trim())throw Error()
    offer=product({title:item.title,deadline:Infinity},[item],now)
    if(!offer)reason=exclusion(item,now)
+   if(reason==='Tipo diferente de jogo base'){
+    const review=reviewEdition(item,now,eligible)
+    if(review){manual.push(review);continue}
+   }
   }catch{reason='Formato de item inesperado'}
   if(reason){
    excluded[reason]=(excluded[reason]||0)+1
@@ -45,7 +64,7 @@ export function inspectCatalog(items,radar,now=Date.now()){
   if(valid)matched.push(entry)
   else missing.push({...entry,reason:candidates.length?'Verifique prazo, edição ou endereço':'Fora do radar'})
  }
- return {matched,missing,total:items.length,excluded,examples,radarCount:eligible.length}
+ return {matched,manual,missing,total:items.length,excluded,examples,radarCount:eligible.length}
 }
 export function cloudProbe(active,transport=fetch){
  const cache=new Map()
@@ -76,14 +95,15 @@ export function cloudProbe(active,transport=fetch){
   catch{return {...info,error:'Não foi possível comparar os dados do catálogo'}}
  }
 }
+export const visibleGames=r=>[...(r.matched||[]),...(r.manual||[]),...(r.missing||[])]
 export function summary(r){
  const title='Epic · '+r.country+' · '+new Date(r.time).toLocaleString('pt-BR',{timeZone:'America/Asuncion'})+' (Assunção)'
  if(r.error)return title+'\n'+r.error+'. Tente novamente em um minuto.'
- const games=[...r.matched,...r.missing]
- return [title,r.total?'Epic enviou '+r.total+' itens · '+games.length+' elegíveis':'A Epic devolveu uma lista vazia.',
-  'Radar · '+r.radarCount+' candidatos da Epic · '+r.matched.length+' correspondências',
+ const games=visibleGames(r)
+ return [title,r.total?'Epic enviou '+r.total+' itens · '+(r.matched.length+r.missing.length)+' jogos base · '+r.manual.length+' para conferir manualmente':'A Epic devolveu uma lista vazia.',
+  'Radar · '+r.radarCount+' candidatos da Epic · '+r.matched.length+' jogos base correspondentes',
   ...Object.entries(r.excluded).map(([label,n])=>label+' · '+n),
   ...(!games.length&&r.examples.length?['Exemplos excluídos',...r.examples]:[]),
-  ...games.slice(0,10).map(g=>g.title+' — '+(g.reason||'No radar')),
+  ...games.slice(0,10).map(g=>g.title+' — '+(g.reason||'No radar')+' · até '+new Date(g.end).toLocaleString('pt-BR',{timeZone:'America/Asuncion',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})),
   'Consulta pública. Nenhum pedido enviado.'].join('\n')
 }

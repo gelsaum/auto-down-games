@@ -201,3 +201,28 @@ test('cloud separates empty response, partial errors and rejected items',async()
  assert.match(summary(result),/Tipo diferente/)
  assert.doesNotMatch(summary(result),/lista vazia/)
 })
+
+import {inspectCatalog,visibleGames} from './epic-cloud.mjs'
+import {product} from './agent/guards.mjs'
+test('special editions are review-only and mystery offers stay future in BR and PY',()=>{
+ const now=Date.parse('2026-12-15T01:12:05Z')
+ const title='Skull and Bones Deluxe Edition'
+ const promo={startDate:'2026-12-10T16:00:00Z',endDate:'2026-12-17T16:00:00Z',discountSetting:{discountPercentage:0}}
+ const edition={title,productSlug:'skull-and-bones--deluxe-edition',offerType:'BUNDLE',price:{totalPrice:{originalPrice:4999,discountPrice:0}},promotions:{promotionalOffers:[{promotionalOffers:[promo]}]}}
+ const future={title:'Mystery Game 2',promotions:{upcomingPromotionalOffers:[{promotionalOffers:[{startDate:promo.endDate}]}]}}
+ const job={shop:'Epic Games Store',title,kind:'Direto',deadline:Date.parse(promo.endDate)}
+ for(const offerType of ['BUNDLE','EDITION',undefined]){
+  const item={...edition,offerType}
+  const r=inspectCatalog([item,future],[job],now)
+  assert.equal(r.matched.length,0)
+  assert.equal(visibleGames(r).length,1)
+  assert.equal(r.manual[0].url,'https://store.epicgames.com/pt-BR/p/skull-and-bones--deluxe-edition')
+  assert.equal(r.excluded['Promoção futura'],1)
+  assert.equal(product(job,[item],now),undefined)
+  for(const country of ['PY','BR'])assert.match(summary({...r,time:now,country}),/Conferir edição/)
+ }
+ for(const change of [{offerType:'DLC'},{title:'Deluxe Edition Upgrade'},{price:{totalPrice:{originalPrice:100,discountPrice:50}}},{price:null},{promotions:null}]){
+  assert.equal(visibleGames(inspectCatalog([{...edition,...change}],[],now)).length,0)
+ }
+ assert.equal(visibleGames(inspectCatalog([edition],[],Date.parse(promo.endDate))).length,0)
+})

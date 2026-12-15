@@ -1,4 +1,4 @@
-import {cloudProbe,summary} from './epic-cloud.mjs'
+import {cloudProbe,summary,visibleGames} from './epic-cloud.mjs'
 import {jobs} from './jobs.mjs'
 import {accounts,supported} from './accounts.mjs'
 import {kinds,resolveLinks} from './offers.mjs'
@@ -56,7 +56,7 @@ async function handle(req,res){
    }
    return send(value)
  }
- if(path==='/health')return send({ok:!!one('SELECT 1'),version:'0.5.2'})
+ if(path==='/health')return send({ok:!!one('SELECT 1'),version:'0.5.3'})
  if(path==='/auth/google'){
    const state=token()
    cookie('state',state,600)
@@ -99,7 +99,7 @@ async function handle(req,res){
    if(!root)return send({},403)
    if(!['PY','BR'].includes(b.country))return send({},400)
    const result=await testEpic(b.country)
-   return send({summary:summary(result),games:[...(result.matched||[]),...(result.missing||[])]})
+   return send({summary:summary(result),games:visibleGames(result)})
  }
  if(path==='/agent/config'){
    const value=agents.configure(email,b.mode)
@@ -174,7 +174,7 @@ async function update(u){
    if(m.email!==admin)return message(chat,'Consulta exclusiva da administração.')
    const result=await testEpic(text.trim().toUpperCase().split(' ')[1]||'PY')
    if(member(admin)?.chat!==chat)return
-   const buttons=[...(result.matched||[]),...(result.missing||[])].slice(0,5).map(g=>[{text:g.title.slice(0,50)+' ↗',url:g.url}])
+   const buttons=visibleGames(result).slice(0,5).map(g=>[{text:g.title.slice(0,50)+' ↗',url:g.url}])
    return message(chat,summary(result),buttons.length?buttons:undefined)
  }
  if(text==='/parar'){

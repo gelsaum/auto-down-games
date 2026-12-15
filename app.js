@@ -47,7 +47,7 @@ function render(){
  if(tab==='Admin'){
   const m=data.metrics
   const when=t=>t?date(t):'Sem registro'
-  main.innerHTML=`<small>LOOTRADAR / V0.5.2 · PILOTO</small><h1>Administração<em>.</em></h1>
+  main.innerHTML=`<small>LOOTRADAR / V0.5.3 · PILOTO</small><h1>Administração<em>.</em></h1>
   <div class="stats"><div>Última sincronização<strong>${when(last)}</strong></div><div>Memória do processo<strong>${m.memory} MiB</strong></div><div>CPU · 1 núcleo / 5 s<strong>${m.cpu}%</strong></div><div>Contas e convites<strong>${members.length} / 25</strong></div></div>
   <section><h2>${paused?'Radar pausado':m.busy?'Sincronização em curso':m.failure>last?'Falha na última consulta':'Monitoramento ativo'}</h2>
   <p>Última tentativa · ${when(m.attempt)} &nbsp; / &nbsp; Vencidas no lote · ${m.expired}</p>
@@ -57,7 +57,7 @@ function render(){
   <h2>Lojas para todo o grupo</h2><p>Pausar uma loja oculta suas ofertas e interrompe os avisos. Os jogos salvos permanecem na biblioteca.</p>
   ${stores.map(shop=>`<div class="row">${shop}${btn(data.enabled.includes(shop)?'Pausar':'Ativar','platform:'+shop)}</div>`).join('')}</section>
   <section><h2>Diagnóstico da Epic</h2>
-  <p>Compara as promoções públicas de jogos base com o último lote da GamerPower. Não acessa contas nem realiza pedidos.</p>
+  <p>Compara as promoções públicas de jogos base e edições especiais com o último lote da GamerPower. Não acessa contas nem realiza pedidos.</p>
   ${btn('Testar Paraguai','probe:PY','primary')} ${btn('Testar Brasil','probe:BR')}
   <div id="probe" aria-live="polite"></div></section>
   <section><h2>Acessos</h2><p>Autorize o e-mail Google e compartilhe o endereço do painel.</p>
