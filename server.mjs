@@ -1,3 +1,4 @@
+import {cloudProbe,summary} from './epic-cloud.mjs'
 import {jobs} from './jobs.mjs'
 import {accounts,supported} from './accounts.mjs'
 import {kinds,resolveLinks} from './offers.mjs'
@@ -8,6 +9,7 @@ const {BASE_URL:base,ADMIN_EMAIL,GOOGLE_CLIENT_ID:client_id,GOOGLE_CLIENT_SECRET
 if(!base||new URL(base).origin!==base||!base.startsWith('https://')||!ADMIN_EMAIL||!client_id||!client_secret||!!bot!==!!name)throw Error('Confira .env.example, use HTTPS sem barra final')
 const admin=ADMIN_EMAIL.toLowerCase()
 const {run,one,all,list,mark,sync,enabled}=database(process.env.DB_PATH||'loot.sqlite')
+const testEpic=cloudProbe(()=>all("SELECT title,shop,kind,deadline,direct FROM games WHERE shop='Epic Games Store' AND active=1 AND (deadline IS NULL OR deadline>?)",Date.now()))
 const profiles=accounts({run,all,one},base)
 run('INSERT OR IGNORE INTO members(email) VALUES(?)',admin)
 const member=e=>one('SELECT * FROM members WHERE email=?',e)
@@ -93,6 +95,12 @@ async function handle(req,res){
  req.setEncoding('utf8')
  for await(const chunk of req){body+=chunk;if(body.length>(path==='/library/import'?600000:4096))return send({},413)}
  const b=JSON.parse(body)
+ if(path==='/admin/epic'){
+   if(!root)return send({},403)
+   if(!['PY','BR'].includes(b.country))return send({},400)
+   const result=await testEpic(b.country)
+   return send({summary:summary(result),games:[...(result.matched||[]),...(result.missing||[])]})
+ }
  if(path==='/agent/config'){
    const value=agents.configure(email,b.mode)
    return value?send(value):send({},400)
@@ -141,7 +149,7 @@ async function telegram(method,data){
  if(!response.ok)throw Error('telegram')
  return response.result
 }
-const message=(chat_id,text,buttons)=>telegram('sendMessage',{chat_id,text,reply_markup:buttons&&{inline_keyboard:buttons}})
+const message=(chat_id,text,buttons)=>telegram('sendMessage',{chat_id,text,link_preview_options:{is_disabled:true},reply_markup:buttons&&{inline_keyboard:buttons}})
 const pending=m=>list(m.email).filter(g=>g.state==='pending'&&!['Acesso temporário','Grátis permanente'].includes(g.kind)&&JSON.parse(m.shops).includes(g.shop))
 async function update(u){
  const cb=u.callback_query,msg=cb?.message||u.message
@@ -161,6 +169,13 @@ async function update(u){
    const [state,id]=cb.data.split(':')
    const ok=mark(m.email,Number(id),state)
    return telegram('answerCallbackQuery',{callback_query_id:cb.id,text:ok?'Atualizado no painel':'Ação inválida'})
+ }
+ if(/^\/epic(?: (PY|BR))?$/i.test(text.trim())){
+   if(m.email!==admin)return message(chat,'Consulta exclusiva da administração.')
+   const result=await testEpic(text.trim().toUpperCase().split(' ')[1]||'PY')
+   if(member(admin)?.chat!==chat)return
+   const buttons=[...(result.matched||[]),...(result.missing||[])].slice(0,5).map(g=>[{text:g.title.slice(0,50)+' ↗',url:g.url}])
+   return message(chat,summary(result),buttons.length?buttons:undefined)
  }
  if(text==='/parar'){
    run('UPDATE members SET chat=NULL WHERE email=?',m.email)

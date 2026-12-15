@@ -160,3 +160,27 @@ test('agent respects user isolation, opt-in, reservation, pause and revocation',
  q.configure('one','off')
  assert.equal(request('queue'),undefined)
 })
+
+import {cloudProbe,summary} from './epic-cloud.mjs'
+test('cloud comparison distinguishes games absent from radar and rejects paid offers',async()=>{
+ const end=Date.now()+86400000
+ const item={title:'Example',productSlug:'example',offerType:'BASE_GAME',price:{totalPrice:{originalPrice:500,discountPrice:0}},promotions:{promotionalOffers:[{promotionalOffers:[{startDate:new Date(end-172800000),endDate:new Date(end),discountSetting:{discountPercentage:0}}]}]}}
+ let calls=0
+ const probe=cloudProbe(()=>[{title:'Example',shop:'Epic Games Store',kind:'Direto',deadline:end}],async url=>{
+  calls++
+  assert.match(url,/country=PY/)
+  const elements=[item,{...item,title:'Extra',productSlug:'extra'},{...item,title:'Paid',price:{totalPrice:{originalPrice:100,discountPrice:50}}}]
+  return Response.json({data:{Catalog:{searchStore:{elements}}}})
+ })
+ const r=await probe('PY')
+ assert.equal(r.matched.length,1)
+ assert.equal(r.missing[0].title,'Extra')
+ assert.doesNotMatch(summary(r),/Paid/)
+ await probe('PY')
+ assert.equal(calls,1)
+ await assert.rejects(probe('XX'))
+})
+test('cloud reports upstream failure separately from zero promotions',async()=>{
+ const probe=cloudProbe(()=>[],async()=>new Response('',{status:503}))
+ assert.match(summary(await probe('BR')),/HTTP 503/)
+})

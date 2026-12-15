@@ -47,7 +47,7 @@ function render(){
  if(tab==='Admin'){
   const m=data.metrics
   const when=t=>t?date(t):'Sem registro'
-  main.innerHTML=`<small>LOOTRADAR / V0.4</small><h1>Administração<em>.</em></h1>
+  main.innerHTML=`<small>LOOTRADAR / V0.5 · PILOTO</small><h1>Administração<em>.</em></h1>
   <div class="stats"><div>Última sincronização<strong>${when(last)}</strong></div><div>Memória do processo<strong>${m.memory} MiB</strong></div><div>CPU · 1 núcleo / 5 s<strong>${m.cpu}%</strong></div><div>Contas e convites<strong>${members.length} / 25</strong></div></div>
   <section><h2>${paused?'Radar pausado':m.busy?'Sincronização em curso':m.failure>last?'Falha na última consulta':'Monitoramento ativo'}</h2>
   <p>Última tentativa · ${when(m.attempt)} &nbsp; / &nbsp; Vencidas no lote · ${m.expired}</p>
@@ -56,6 +56,10 @@ function render(){
   ${m.busy||paused?'':btn('Atualizar agora','refresh','primary')} ${btn(paused?'Retomar monitoramento':'Pausar monitoramento','pause')}
   <h2>Lojas para todo o grupo</h2><p>Pausar uma loja oculta suas ofertas e interrompe os avisos. Os jogos salvos permanecem na biblioteca.</p>
   ${stores.map(shop=>`<div class="row">${shop}${btn(data.enabled.includes(shop)?'Pausar':'Ativar','platform:'+shop)}</div>`).join('')}</section>
+  <section><h2>Diagnóstico da Epic</h2>
+  <p>Compara as promoções públicas de jogos base com o último lote da GamerPower. Não acessa contas nem realiza pedidos.</p>
+  ${btn('Testar Paraguai','probe:PY','primary')} ${btn('Testar Brasil','probe:BR')}
+  <div id="probe" aria-live="polite"></div></section>
   <section><h2>Acessos</h2><p>Autorize o e-mail Google e compartilhe o endereço do painel.</p>
   <form><input type="email" placeholder="E-mail Google" required><button class="primary">Autorizar</button></form>
   ${members.map(m=>`<div class="row">${esc(m.email)} · ${m.registered?'Ativo':'Convidado'}<span>${m.total} resgates · Último acesso ${when(m.last_seen)}</span> ${m.email===email?'Você':btn('Remover','remove:'+m.email)}</div>`).join('')}
@@ -121,11 +125,35 @@ async function post(path,body={}){
  }catch{alert('Ação não concluída. Confira os dados e recarregue o painel.')}
 }
 document.onsubmit=e=>{e.preventDefault();post('invite',{email:e.target.querySelector('input').value})}
-document.onclick=e=>{
+document.onclick=async e=>{
  const a=e.target.dataset.act
  if(!a)return
  const [op,...parts]=a.split(':'),arg=parts.join(':')
  if(op==='tab'){tab=arg;kind=arg==='Biblioteca'?'Todos os tipos':'Ofertas';ignored=false;search='';filter='Todas';return load()}
+ if(op==='probe'){
+  clearTimeout(refreshTimer)
+  const box=document.querySelector('#probe')
+  box.innerHTML='<p>Consultando a Epic…</p>'
+  const target=box.firstChild
+  try{
+   const r=await fetch('/admin/epic',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({country:arg})})
+   if(!r.ok)throw Error()
+   const result=await r.json()
+   if(!target.isConnected)return
+   target.style.whiteSpace='pre-line'
+   target.textContent=result.summary
+   for(const g of result.games){
+    const a=document.createElement('a')
+    a.className='row'
+    a.href=g.url
+    a.target='_blank'
+    a.rel='noopener noreferrer'
+    a.textContent=g.title+' · até '+date(g.end)+' ↗'
+    box.append(a)
+   }
+  }catch{target.textContent='Consulta indisponível. Atualize o painel e tente novamente.'}
+  return
+ }
  if(op==='agent'){
   const warnings={auto:'Autorizo o agente a concluir automaticamente pedidos de jogos grátis da Epic nesta conta. Entendo que há risco de erro, mudança de preço ou restrição da conta. Ativar?',pair:'Gerar chave individual e invalidar a anterior? O agente começa em simulação.',off:'Revogar a chave deste agente? Um pedido já iniciado pode terminar.'}
   if(!warnings[arg]||confirm(warnings[arg]))return post('agent/config',{mode:arg})

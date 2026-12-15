@@ -6,3 +6,6 @@
 !icon.svg
 !style.css
 !manifest.webmanifest
+!agent/
+agent/*
+!agent/guards.mjs

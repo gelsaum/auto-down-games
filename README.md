@@ -4,6 +4,12 @@ Radar privado de jogos grátis para até 25 contas, incluindo o administrador. O
 
 **Por padrão, o resgate é assistido.** Abra a oferta, confira a região, a duração da licença e o preço zero na loja. Depois de concluir, toque em **Já resgatei**. A biblioteca representa suas confirmações. O servidor principal não envia pedidos nem baixa jogos. Os preços são referências em USD, sem verificação regional. As datas sem fuso são interpretadas como UTC e podem divergir da loja. Promoções temporárias e chaves esgotadas podem passar pelo filtro.
 
+## v0.5 · Diagnóstico da Epic na VPS
+
+Atualize pelo Coolify sem alterar variáveis. No chat privado do administrador com o bot, envie `/epic` para o Paraguai ou `/epic BR` para o Brasil. Também disponível em **Admin → Diagnóstico da Epic**. O comando consulta a partir do servidor, sem agente local, login na Epic ou pedido. A resposta pode ficar em cache por um minuto por país. As novas mensagens de texto do bot usam links sem prévia automática.
+
+A comparação considera o catálogo público de promoções da Epic, sujeito a mudanças e restrições regionais. Conta apenas jogos base com preço original positivo, preço promocional zero, oferta ativa por mais de dois minutos e endereço de produto reconhecido. A correspondência usa o último lote disponível, independentemente de filtros pessoais e de pausas dos alertas. Confira a data de sincronização em Admin. Uma consulta bem-sucedida não confirma propriedade, elegibilidade da conta ou capacidade de concluir o checkout. Esta etapa não transfere o agente para o servidor.
+
 ## v0.4 · Piloto opcional da Epic
 
 [Instalação individual, limites e testes](agent/README.md). Faça backup do volume, mantenha as variáveis existentes e atualize a main no Coolify. As tabelas agents e attempts são criadas na inicialização. O piloto começa desligado. Somente um agente instalado separadamente, com chave individual, sessão própria e autorização explícita no painel pode tentar finalizar pedidos na Epic. A simulação é o padrão após parear. A chave não concede acesso às credenciais da loja. O serviço na VPS continua usando apenas o radar e o Telegram até a instalação do agente. Steam e GOG continuam com confirmação manual.
