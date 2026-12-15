@@ -56,7 +56,7 @@ async function handle(req,res){
    }
    return send(value)
  }
- if(path==='/health')return send({ok:!!one('SELECT 1'),version:'0.5.1'})
+ if(path==='/health')return send({ok:!!one('SELECT 1'),version:'0.5.2'})
  if(path==='/auth/google'){
    const state=token()
    cookie('state',state,600)

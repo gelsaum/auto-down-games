@@ -184,3 +184,20 @@ test('cloud reports upstream failure separately from zero promotions',async()=>{
  const probe=cloudProbe(()=>[],async()=>new Response('',{status:503}))
  assert.match(summary(await probe('BR')),/HTTP 503/)
 })
+
+test('cloud separates empty response, partial errors and rejected items',async()=>{
+ const probe=payload=>cloudProbe(()=>[],async()=>Response.json(payload))('BR')
+ const catalog=elements=>({data:{Catalog:{searchStore:{elements}}}})
+ assert.match(summary(await probe(catalog([]))),/lista vazia/)
+ assert.match(summary(await probe({...catalog([]),errors:[{}]})),/erros/)
+ const active={startDate:new Date(Date.now()-10000),endDate:new Date(Date.now()+86400000),discountSetting:{discountPercentage:0}}
+ const base={title:'Jogo',offerType:'BASE_GAME',price:{totalPrice:{originalPrice:100,discountPrice:0}},promotions:{promotionalOffers:[{promotionalOffers:[active]}]}}
+ const result=await probe(catalog([null,base,{...base,offerType:'BUNDLE'},{...base,price:null},{title:'Depois',promotions:{upcomingPromotionalOffers:[{promotionalOffers:[{startDate:active.endDate}]}]}}]))
+ assert.equal(result.total,5)
+ assert.equal(Object.values(result.excluded).reduce((a,b)=>a+b,0),5)
+ assert.match(summary(result),/Promoção futura/)
+ assert.match(summary(result),/Endereço/)
+ assert.match(summary(result),/Preço incompleto/)
+ assert.match(summary(result),/Tipo diferente/)
+ assert.doesNotMatch(summary(result),/lista vazia/)
+})
