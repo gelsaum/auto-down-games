@@ -47,7 +47,7 @@ function render(){
  if(tab==='Admin'){
   const m=data.metrics
   const when=t=>t?date(t):'Sem registro'
-  main.innerHTML=`<small>LOOTRADAR / V0.5.3 · PILOTO</small><h1>Administração<em>.</em></h1>
+  main.innerHTML=`<small>LOOTRADAR / V0.5.4 · PILOTO</small><h1>Administração<em>.</em></h1>
   <div class="stats"><div>Última sincronização<strong>${when(last)}</strong></div><div>Memória do processo<strong>${m.memory} MiB</strong></div><div>CPU · 1 núcleo / 5 s<strong>${m.cpu}%</strong></div><div>Contas e convites<strong>${members.length} / 25</strong></div></div>
   <section><h2>${paused?'Radar pausado':m.busy?'Sincronização em curso':m.failure>last?'Falha na última consulta':'Monitoramento ativo'}</h2>
   <p>Última tentativa · ${when(m.attempt)} &nbsp; / &nbsp; Vencidas no lote · ${m.expired}</p>

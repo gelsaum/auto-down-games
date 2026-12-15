@@ -21,18 +21,25 @@ function exclusion(item,now){
 }
 // Display-only review. Never turn a non-base product into a checkout job.
 function reviewEdition(item,now,eligible){
+ // A zero final price during an active window is a review signal, not proof of a discount.
+ const price=item.price?.totalPrice
+ if(price?.discountPrice!==0)return
  const type=String(item.offerType||'ausente').slice(0,30)
  const edition=/\b(edition|edição|edición)\b/i.test(item.title)||/^(EDITION|GAME_EDITION)$/i.test(type)
  if(!edition||/DLC|ADD.?ON|UPGRADE|VIRTUAL.?CURRENCY|SEASON.?PASS|DEMO|TRIAL|EXPANSION|SOUNDTRACK/i.test(type+' '+item.title))return
- const promo=item.promotions.promotionalOffers.flatMap(g=>g.promotionalOffers||[]).find(p=>
-  Date.parse(p.startDate)<=now&&Date.parse(p.endDate)>now+120000&&p.discountSetting?.discountPercentage===0)
+ const groups=item.promotions?.promotionalOffers
+ if(!Array.isArray(groups))return
+ const promo=groups.flatMap(g=>g?.promotionalOffers||[]).find(p=>
+  Date.parse(p?.startDate)<=now&&Date.parse(p?.endDate)>now+120000)
  if(!promo)return
- const paths=[...(item.offerMappings||[]),...(item.catalogNs?.mappings||[])].map(m=>m?.pageSlug)
+ const paths=[item.offerMappings,item.catalogNs?.mappings].filter(Array.isArray).flat().map(m=>m?.pageSlug)
  const slug=[...paths,item.productSlug].find(s=>typeof s==='string'&&/^[a-z0-9_-]{1,200}$/i.test(s))
  const found=eligible.some(g=>key(g.title)===key(item.title))
  return {title:item.title.slice(0,140),end:Date.parse(promo.endDate),manual:true,
   url:slug?'https://store.epicgames.com/pt-BR/p/'+slug:'https://store.epicgames.com/pt-BR/free-games',
-  reason:'Conferir edição na loja · '+type+(found?' · título no radar':' · fora do radar')}
+  reason:'Conferir edição na loja · '+type+
+    (Number.isFinite(price.originalPrice)&&price.originalPrice>0?'':' · preço original não confirmado')+
+    (found?' · título no radar':' · fora do radar')}
 }
 export function inspectCatalog(items,radar,now=Date.now()){
  if(!Array.isArray(items))throw Error('schema')
@@ -43,10 +50,10 @@ export function inspectCatalog(items,radar,now=Date.now()){
   try{
    if(!item||typeof item.title!=='string'||!item.title.trim())throw Error()
    offer=product({title:item.title,deadline:Infinity},[item],now)
-   if(!offer)reason=exclusion(item,now)
-   if(reason==='Tipo diferente de jogo base'){
+   if(!offer){
     const review=reviewEdition(item,now,eligible)
     if(review){manual.push(review);continue}
+    reason=exclusion(item,now)
    }
   }catch{reason='Formato de item inesperado'}
   if(reason){

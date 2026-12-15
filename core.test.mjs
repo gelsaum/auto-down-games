@@ -226,3 +226,23 @@ test('special editions are review-only and mystery offers stay future in BR and 
  }
  assert.equal(visibleGames(inspectCatalog([edition],[],Date.parse(promo.endDate))).length,0)
 })
+
+test('PY: zero original and final prices during an active edition window allow review only',()=>{
+ const now=Date.parse('2026-12-15T01:28:51Z')
+ const title='Skull and Bones Deluxe Edition'
+ const promo={startDate:'2026-12-10T16:00:00Z',endDate:'2026-12-17T16:00:00Z'}
+ const item={title,offerType:'OTHERS',offerMappings:[{pageSlug:'skull-and-bones--deluxe-edition'}],promotions:{promotionalOffers:[{promotionalOffers:[promo]}]}}
+ const job={title,shop:'Epic Games Store',kind:'Direto',deadline:Date.parse(promo.endDate)}
+ for(const originalPrice of [0,undefined]){
+  const edition={...item,price:{totalPrice:{originalPrice,discountPrice:0}}}
+  const r=inspectCatalog([edition,{title:'Mystery Game 2',promotions:{upcomingPromotionalOffers:[{promotionalOffers:[{startDate:promo.endDate}]}]}}],[job],now)
+  assert.equal(r.manual.length,1)
+  assert.equal(r.matched.length,0)
+  assert.equal(r.excluded['Promoção futura'],1)
+  assert.match(summary({...r,time:now,country:'PY'}),/preço original não confirmado/)
+  assert.equal(visibleGames(r)[0].url,'https://store.epicgames.com/pt-BR/p/skull-and-bones--deluxe-edition')
+  assert.equal(product(job,[edition],now),undefined)
+  for(const changes of [{offerType:'DLC'},{price:{totalPrice:{discountPrice:5}}},{price:null},{promotions:null},{title:'Example',offerType:'BASE_GAME'}])
+   assert.equal(visibleGames(inspectCatalog([{...edition,...changes}],[],now)).length,0)
+ }
+})
